@@ -29,7 +29,10 @@ const t = COPY[lang];
     <About lang={lang} />
     <End lang={lang} />
   </main>
-  <a class="jump needs-js" href="#app">{t.hud.skipLevel} ↓</a>
+  <div class="guide play-only">
+    <button type="button" class="cue dot" data-next><i class="cue__mouse" aria-hidden="true"></i>{t.hud.scroll}<i class="cue__down" aria-hidden="true"><b>▼</b><b>▼</b></i></button>
+    <a class="jump" href="#app">{t.hud.skipLevel}</a>
+  </div>
 </Base>
 <script>
   import '../scripts/main';

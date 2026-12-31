@@ -5,6 +5,7 @@
 //   練習で選んだとおりのタイプに進化する / 挑戦状 / JS なし・動きを減らす設定で 全部読める / canonical・hreflang・OGP（画像が実在）
 //   効果の文字が 看板の裏に入らない / 立ち止まった主人公が 裏返し（背番号が 鏡文字）にならない /
 //   主人公が 看板の裏に入らない（場面の間で止めても）・止まる所で 絵が 看板の文に かぶらない /
+//   「下へスクロール」の案内が いつも見える・何にも重ならない /
 //   素材にボールの描き込みが残っていない・ボールの比が 1 つ・地面に場面と合わない線が無い・ロゴのふちが切れていない
 // 3 つずつ並べて走らせる（約 2 分。ONLY=0,2,4… と ONLY=1,3,5… の 2 組に分けて 同時に走らせると 約 1 分）。
 const { chromium } = require(process.env.PW_PATH || 'playwright');
@@ -226,7 +227,7 @@ const note = (m) => { problems.push(m); console.log('NG ' + m); };
       CanvasRenderingContext2D.prototype.fillText = function (s, x, y) {
         if (/^(LEVEL UP|EXP|.+ \+1)$/.test(s) && this.globalAlpha > 0.5 && this.canvas.closest?.('.level__pin')) {
           const m = this.getTransform(), k = this.canvas.getBoundingClientRect(), z = k.width / this.canvas.width, cx = k.left + (m.a * x + m.e) * z, cy = k.top + (m.d * y + m.f) * z, half = this.measureText(s).width / 2, up = parseFloat(this.font) / 2;
-          const hid = [...document.querySelectorAll('.sign, .evo, .hero__top, .hero__foot, .jump, .hud')].some((el) => { if (getComputedStyle(el).visibility === 'hidden' || Number(getComputedStyle(el.closest('.stop') || el).opacity) < 0.1) return false; const r = el.getBoundingClientRect(); return Math.min(r.right, cx + half) - Math.max(r.left, cx - half) > half * 0.3 && Math.min(r.bottom, cy + up) - Math.max(r.top, cy - up) > up * 0.4; }) || cy + up > innerHeight || cx - half < 0 || cx + half > innerWidth;
+          const hid = [...document.querySelectorAll('.sign, .evo, .hero__top, .hero__foot, .cue, .jump, .hud')].some((el) => { if (getComputedStyle(el).visibility === 'hidden' || Number(getComputedStyle(el.closest('.stop') || el).opacity) < 0.1) return false; const r = el.getBoundingClientRect(); return Math.min(r.right, cx + half) - Math.max(r.left, cx - half) > half * 0.3 && Math.min(r.bottom, cy + up) - Math.max(r.top, cy - up) > up * 0.4; }) || cy + up > innerHeight || cx - half < 0 || cx + half > innerWidth;
           const e = (log[s] ||= [0, 0]); e[0]++; if (hid) e[1]++;
         }
         return real.apply(this, arguments);
@@ -318,6 +319,32 @@ const note = (m) => { problems.push(m); console.log('NG ' + m); };
     await ctx.close();
   };
 
+  // 「下へスクロール」が ステージの間 いつも見える。看板・ボタン・主人公の足に かからず、押すと 次へ進み、PK では 消える
+  const cue = (lang, w, h) => async () => {
+    const tag = `案内 ${lang} ${w}x${h}`, { ctx, page } = await open(tag, base + (lang === 'en' ? 'en/' : ''), touch(w, h));
+    for (let u = 0; u <= 7; u += 0.5) {
+      await at(page, u); if (u % 1) await page.waitForTimeout(300); else await settled(page, u);
+      const bad = await page.evaluate((rest) => {
+        const el = document.querySelector('.cue'), c = el.getBoundingClientRect(), out = [], hit = document.elementFromPoint(c.left + c.width / 2, c.top + c.height / 2);
+        if (!c.width || c.left < 0 || c.right > innerWidth || c.bottom > innerHeight || !el.contains(hit)) out.push('見えない');
+        if (el.scrollWidth > el.clientWidth + 1) out.push('字が はみ出す');
+        if (rest) for (const o of document.querySelectorAll('.sign, .evo, .hero__top, .hero .btn, .hero .sex, .hero__tap, .jump')) {
+          const b = o.getBoundingClientRect(); if (!b.width || getComputedStyle(o).visibility === 'hidden' || o.closest('.stop')?.style.opacity === '0') continue;
+          if (Math.min(b.right, c.right) - Math.max(b.left, c.left) > 1 && Math.min(b.bottom, c.bottom) - Math.max(b.top, c.top) > 1) out.push(`${o.className} と 重なる`);
+        }
+        return out;
+      }, u % 1 === 0);
+      if (bad.length) note(`${tag} 位置 ${u}: ${bad.join(' / ')}`);
+    }
+    await at(page, 0); await settled(page, 0);
+    await page.waitForTimeout(3300); if (!(await page.evaluate(() => document.body.classList.contains('idle')))) note(`${tag}: 止まっていても はねない`);
+    for (const n of [1, 2]) { await page.evaluate(() => document.querySelector('.cue').click()); await settled(page, n).catch(() => note(`${tag}: 押しても 場面 ${n} へ 進まない`)); }
+    await at(page, 7); await settled(page, 7); await page.evaluate(() => document.querySelector('.cue').click());
+    await page.waitForFunction(() => Math.abs(document.querySelector('#pk').getBoundingClientRect().top) < 3, null, { timeout: 8000 }).catch(() => note(`${tag}: 押しても PK へ 進まない`));
+    if (await page.evaluate(() => document.querySelector('.cue').getBoundingClientRect().width > 0)) note(`${tag}: PK でも 出たまま`);
+    await ctx.close();
+  };
+
   const jobs = [
     run('ja', 0, 'speed'), run('ja', 1, 'technique'), run('en', 2, 'power'), run('ja', -1, 'balance'), challenge, skip,
     layout('ja', 320, 568), layout('ja', 375, 667), layout('ja', 390, 760), layout('ja', 768, 1024), layout('ja', 1024, 700), layout('ja', 1440, 900), layout('ja', 1920, 1080),
@@ -329,6 +356,7 @@ const note = (m) => { problems.push(m); console.log('NG ' + m); };
     depth('ja', 1243, 752), depth('ja', 1920, 1080), depth('en', 1024, 700), depth('ja', 900, 640), depth('ja', 820, 1180),
     depth('ja', 390, 664), depth('en', 390, 664), depth('ja', 375, 553), depth('en', 375, 553), depth('en', 320, 568), depth('ja', 393, 852),
     layout('ja', 900, 640), layout('en', 820, 1180),
+    cue('ja', 390, 664), cue('en', 320, 568), cue('en', 375, 553), cue('ja', 393, 852), cue('ja', 1243, 752), cue('en', 900, 640), cue('ja', 1920, 1080),
   ];
   const only = process.env.ONLY ? new Set(process.env.ONLY.split(',').map(Number)) : null;
   const queue = jobs.map((f, i) => [f, i]).filter(([, i]) => !only || only.has(i));

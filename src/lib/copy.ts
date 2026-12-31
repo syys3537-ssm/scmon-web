@@ -13,8 +13,8 @@ export interface Copy {
   skip: string;
   lang: { label: string; href: string; code: Lang };
   store: { main: string; short: string; note: string };
-  hud: { lv: string; speed: string; technique: string; power: string; soundOn: string; soundOff: string; skipLevel: string; aria: string };
-  hero: { h1: string[]; lead: string; who: string; pick: string; boy: string; girl: string; tap: string; scroll: string; forms: string; challenge: string; challengeGo: string };
+  hud: { lv: string; speed: string; technique: string; power: string; soundOn: string; soundOff: string; skipLevel: string; scroll: string; aria: string };
+  hero: { h1: string[]; lead: string; who: string; pick: string; boy: string; girl: string; tap: string; forms: string; challenge: string; challengeGo: string };
   meal: { tag: string; h: string; p: string; foods: [string, string, string, string]; yum: string; app: string };
   train: { tag: string; h: string; p: string; menus: T3<string>; left: string; done: string; app: string };
   evo1: { tag: string; h: string; attacker: string; allround: string; p: string };
@@ -58,14 +58,13 @@ export const COPY: Record<Lang, Copy> = {
     skip: '本文へ',
     lang: { label: 'English', href: 'en/', code: 'en' },
     store: { main: 'App Store で無料で遊ぶ', short: '無料で遊ぶ', note: 'iPhone・iOS 18 以降' },
-    hud: { lv: 'Lv', speed: 'スピード', technique: 'テクニック', power: 'パワー', soundOn: '音を出す', soundOff: '音を消す', skipLevel: 'アプリの紹介へ', aria: '育ちぐあい' },
+    hud: { lv: 'Lv', speed: 'スピード', technique: 'テクニック', power: 'パワー', soundOn: '音を出す', soundOff: '音を消す', skipLevel: 'アプリの紹介へ', scroll: '下へスクロール', aria: '育ちぐあい' },
     hero: {
       h1: ['スクロールすると、', '選手が育つサイト。'],
       lead: '育て方で、4タイプに進化。',
       who: 'あなたは、だれになる？',
       pick: '主人公', boy: '男の子', girl: '女の子',
       tap: 'タップした所へ、シュート',
-      scroll: '下へスクロールで、出発',
       forms: 'まだ姿の見えない、4人のエース',
       challenge: '挑戦状：{type}・PK {pk}/5',
       challengeGo: 'すぐPKで勝負',
@@ -159,14 +158,13 @@ export const COPY: Record<Lang, Copy> = {
     skip: 'Skip to content',
     lang: { label: '日本語', href: '', code: 'ja' },
     store: { main: 'Play free on the App Store', short: 'Play free', note: 'iPhone, iOS 18 or later. The game itself is in Japanese.' },
-    hud: { lv: 'Lv', speed: 'Speed', technique: 'Skill', power: 'Power', soundOn: 'Sound on', soundOff: 'Sound off', skipLevel: 'Skip to the app', aria: 'Growth' },
+    hud: { lv: 'Lv', speed: 'Speed', technique: 'Skill', power: 'Power', soundOn: 'Sound on', soundOff: 'Sound off', skipLevel: 'Skip to the app', scroll: 'Scroll down', aria: 'Growth' },
     hero: {
       h1: ['Scroll, and a', 'player grows up.'],
       lead: 'How you play decides the evolution.',
       who: 'Who will you become?',
       pick: 'Your player', boy: 'Boy', girl: 'Girl',
       tap: 'Tap anywhere to shoot there',
-      scroll: 'Scroll down to set off',
       forms: 'Four aces, still in shadow',
       challenge: 'Challenge: {type}, {pk}/5 penalties',
       challengeGo: 'Go straight to penalties',

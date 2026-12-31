@@ -60,10 +60,10 @@ export function startStage(root: HTMLElement): { goto: (u: number) => void; rest
   /** 足元の高さ。携帯の冒頭は 文と ボタンの間（測って決める）、走り出したら 看板の下に選手が見える所まで下げる */
   function setGround(): void {
     if (wide) { ground = Hs * 0.85; return; }
-    const run = Hs * (Hs < 700 ? 0.92 : 0.87);
+    const run = Math.min(Hs * (Hs < 700 ? 0.92 : 0.87), Hs - 62); // 下の案内（下へスクロール）に 足が かからない
     ground = heroGround() + (run - heroGround()) * smooth((cam - 0.1) / 0.6);
   }
-  const heroGround = (): number => Math.min(room.foot - 14, Math.max(Hs * 0.8, room.top + Hs * 0.27));
+  const heroGround = (): number => Math.min(room.foot - 8 - Hs * 0.016, Math.max(Hs * 0.8, room.top + Hs * 0.27));
   function measure(): void {
     const [a, b] = ['.hero__top', '.hero__foot'].map((q) => $(q, root));
     room = { top: a.offsetTop + a.offsetHeight, foot: b.offsetTop };
@@ -104,7 +104,7 @@ export function startStage(root: HTMLElement): { goto: (u: number) => void; rest
     if (parts.length < 140) parts.push({ vx: 0, vy: 0, g: 0, life: 0.6, age: 0, size: 40, spin: 0, rot: 0, ...p });
   };
   // 看板の文や ボタンと 重なると 読めないので、文字と小さい絵は そこを避けて置く（携帯では 看板の下のふちが 頭の すぐ上まで来る）
-  const covers = [...root.querySelectorAll<HTMLElement>('.sign, .evo, .hero__top, .hero__foot'), ...document.querySelectorAll<HTMLElement>('.jump, .hud')];
+  const covers = [...root.querySelectorAll<HTMLElement>('.sign, .evo, .hero__top, .hero__foot'), ...document.querySelectorAll<HTMLElement>('.cue, .jump, .hud')];
   function covered(): { l: number; t: number; r: number; b: number }[] {
     const p = pin.getBoundingClientRect(), slip = wide && Math.abs(vel) > 40 ? W * 0.3 : 0; // 動いている間は 通る分も
     return covers.filter((el) => getComputedStyle(el).visibility !== 'hidden' && !(cam > 0.55 && el.closest('.hero'))).map((el) => el.getBoundingClientRect()).filter((r) => r.width && r.height)
@@ -198,7 +198,7 @@ export function startStage(root: HTMLElement): { goto: (u: number) => void; rest
   const boyH = (): number => {
     if (wide) return Hs * (0.4 - 0.06 * smooth(cam));
     const first = clamp((heroGround() - room.top - 2) / grow(), Hs * 0.15, Hs * 0.27);
-    return first + (Hs * (0.25 - 0.05 * clamp((640 - Hs) / 70)) - first) * smooth(cam);
+    return first + (Hs * (0.25 - 0.075 * clamp((640 - Hs) / 70)) - first) * smooth(cam);
   };
   const evoStop = (): boolean => Math.abs(cam - 3) < 0.36 || Math.abs(cam - 6) < 0.36;
   function boyX(): number {
@@ -524,6 +524,7 @@ export function startStage(root: HTMLElement): { goto: (u: number) => void; rest
 
   // ── DOM（看板・表示）
   let shown = -1, lvShown = 0, most = 0;
+  const heroFoot = $('.hero__foot', root);
   function dom(): void {
     stops.forEach((el, i) => {
       const x = (i - cam) * gap;
@@ -532,6 +533,9 @@ export function startStage(root: HTMLElement): { goto: (u: number) => void; rest
       if (!i) el.style.opacity = String(clamp((0.6 - cam) / 0.15));
       if (!off) el.style.transform = `translate3d(${x.toFixed(1)}px,0,0)`;
     });
+    // 冒頭のボタンの列は、走り出したら 先に消す（主人公と 効果の文字が そこを通る）
+    const foot = clamp((0.34 - cam) / 0.14);
+    heroFoot.style.opacity = String(foot); heroFoot.style.visibility = foot ? '' : 'hidden';
     most = Math.max(most, cam);
     const at = Math.round(cam);
     if (at !== shown) { shown = at; hud.dataset.stop = String(at); }
@@ -602,6 +606,10 @@ export function startStage(root: HTMLElement): { goto: (u: number) => void; rest
     else return;
     emit(); onMeters();
   });
+  $('[data-next]').addEventListener('click', () => {
+    const i = Math.floor(raw() + 0.3) + 1;
+    if (i > LAST) document.getElementById('pk')!.scrollIntoView({ behavior: 'smooth' }); else goto(i);
+  });
   root.querySelectorAll<HTMLInputElement>('input[name=sex]').forEach((r) => r.addEventListener('change', () => {
     S.sex = r.value === 'girl' ? 'girl' : 'boy';
     preload(); emit(); pop('♪');
@@ -633,6 +641,8 @@ export function startStage(root: HTMLElement): { goto: (u: number) => void; rest
     prepareLogo();
     for (let left = dt; left > 0; left -= 0.017) step(Math.min(left, 0.017));
     draw(); dom();
+    hud.classList.toggle('idle', rest > 3);
+    hud.classList.toggle('past', scrollY > top() + span() + H * 0.2); // PK が 見えてきたら 案内は 消す
   }
   resize();
   addEventListener('resize', () => { if (pin.clientWidth !== W || pin.clientHeight !== H) resize(); });
