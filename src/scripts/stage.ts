@@ -1,5 +1,6 @@
 /**
- * ステージ。縦のスクロール → 横へのドリブル。画面は Canvas 1 枚、看板とボタンは DOM（世界と一緒に動く）。
+ * ステージ。縦のスクロール → 横へのドリブル。看板とボタンは DOM（世界と一緒に動く）で、Canvas は その奥と手前の 2 枚。
+ *   奥 … 背景・看板の柱・ロゴ・影のエース・拾う物・紙ふぶき / 手前 … 人・ボール・効果（看板の前を走る。どこで止めても 顔が 板に隠れない）
  *   位置 u … 0（庭）〜 7（決勝）。整数の所で「止まる」
  *   ボール … logo（ロゴの点）→ free（物理）→ foot（足元）→ shot（タップした所へ）→ free …
  */
@@ -30,8 +31,9 @@ interface P { fx?: string; text?: string; color?: string; x: number; y: number; 
 
 export function startStage(root: HTMLElement): { goto: (u: number) => void; restart: () => void } {
   const pin = $('.level__pin', root);
-  const cv = $<HTMLCanvasElement>('canvas', pin);
-  const c = cv.getContext('2d', { alpha: false })!;
+  const cv = $<HTMLCanvasElement>('canvas', pin), cvFront = $<HTMLCanvasElement>('.level__front', pin);
+  const back = cv.getContext('2d', { alpha: false })!, front = cvFront.getContext('2d')!;
+  let c = back; // いま描いている方。切り替えるのは draw() だけ
   const stops = [...root.querySelectorAll<HTMLElement>('.stop')];
   const logoEl = $('.hero__logo', root);
   const svh = $('.level__svh', root);
@@ -49,16 +51,22 @@ export function startStage(root: HTMLElement): { goto: (u: number) => void; rest
     W = pin.clientWidth; H = pin.clientHeight; Hs = svh.clientHeight || H;
     wide = W >= 820;
     dpr = Math.min(maxDpr, devicePixelRatio || 1);
-    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    for (const v of [cv, cvFront]) { v.width = Math.round(W * dpr); v.height = Math.round(H * dpr); }
     gap = wide ? Math.max(W * 0.86, 940) : W * 1.35;
-    setGround();
     measure();
+    setGround();
   }
-  /** 足元の高さ。携帯の冒頭は 下のボタンの上、走り出したら 看板の下に選手が見える所まで下げる */
+  let room = { top: 0, foot: 0 }; // 冒頭の 文の下のふちと ボタンの上のふち
+  /** 足元の高さ。携帯の冒頭は 文と ボタンの間（測って決める）、走り出したら 看板の下に選手が見える所まで下げる */
   function setGround(): void {
-    ground = Hs * (wide ? 0.85 : (W < 372 ? 0.75 : 0.8) + ((Hs < 700 ? 0.92 : 0.87) - (W < 372 ? 0.75 : 0.8)) * smooth((cam - 0.1) / 0.6));
+    if (wide) { ground = Hs * 0.85; return; }
+    const run = Hs * (Hs < 700 ? 0.92 : 0.87);
+    ground = heroGround() + (run - heroGround()) * smooth((cam - 0.1) / 0.6);
   }
+  const heroGround = (): number => Math.min(room.foot - 14, Math.max(Hs * 0.8, room.top + Hs * 0.27));
   function measure(): void {
+    const [a, b] = ['.hero__top', '.hero__foot'].map((q) => $(q, root));
+    room = { top: a.offsetTop + a.offsetHeight, foot: b.offsetTop };
     signs = stops.map((el) => ({ x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight }));
     const s0 = signs[0];
     logoBox = { x: s0.x + logoEl.offsetLeft, y: s0.y + logoEl.offsetTop, w: logoEl.offsetWidth, h: logoEl.offsetHeight };
@@ -95,7 +103,7 @@ export function startStage(root: HTMLElement): { goto: (u: number) => void; rest
   const add = (p: Partial<P> & { x: number; y: number }): void => {
     if (parts.length < 140) parts.push({ vx: 0, vy: 0, g: 0, life: 0.6, age: 0, size: 40, spin: 0, rot: 0, ...p });
   };
-  // 看板やボタンは 絵の手前にあるので、文字と小さい絵は そこを避けて置く（携帯では 看板の下のふちが 頭の すぐ上まで来る）
+  // 看板の文や ボタンと 重なると 読めないので、文字と小さい絵は そこを避けて置く（携帯では 看板の下のふちが 頭の すぐ上まで来る）
   const covers = [...root.querySelectorAll<HTMLElement>('.sign, .evo, .hero__top, .hero__foot'), ...document.querySelectorAll<HTMLElement>('.jump, .hud')];
   function covered(): { l: number; t: number; r: number; b: number }[] {
     const p = pin.getBoundingClientRect(), slip = wide && Math.abs(vel) > 40 ? W * 0.3 : 0; // 動いている間は 通る分も
@@ -186,7 +194,12 @@ export function startStage(root: HTMLElement): { goto: (u: number) => void; rest
   }
 
   // ── 主人公とボール
-  const boyH = (): number => Hs * (wide ? 0.4 - 0.06 * smooth(cam) : 0.27 - 0.02 * smooth(cam));
+  /** 背の低い携帯（iPhone SE など）は 看板の下が狭いので、頭が 看板の文に かからない所まで 小さくする */
+  const boyH = (): number => {
+    if (wide) return Hs * (0.4 - 0.06 * smooth(cam));
+    const first = clamp((heroGround() - room.top - 2) / grow(), Hs * 0.15, Hs * 0.27);
+    return first + (Hs * (0.25 - 0.05 * clamp((640 - Hs) / 70)) - first) * smooth(cam);
+  };
   const evoStop = (): boolean => Math.abs(cam - 3) < 0.36 || Math.abs(cam - 6) < 0.36;
   function boyX(): number {
     const base = wide ? W * (0.72 - 0.44 * smooth(cam / 0.8)) : W * (0.5 - 0.16 * smooth(cam / 0.8));
@@ -466,12 +479,20 @@ export function startStage(root: HTMLElement): { goto: (u: number) => void; rest
     shake *= 1 - Math.min(1, dt * 9); flash = Math.max(0, flash - dt * 2.4);
   }
 
+  /** 粒 1 つ。紙ふぶきと 空から降る物は 奥（看板の文に かぶらない）、ほかは 手前 */
+  const far = (p: P): boolean => !!p.loop || p.fx === 'confetti';
+  function drawPart(p: P): void {
+    const k = p.age / p.life;
+    if (p.text) { c.globalAlpha = clamp((1 - k) * 3); dotText(c, p.text, p.x, p.y, p.size, p.color!); c.globalAlpha = 1; }
+    else drawFx(c, p.fx!, p.loop ? (p.age * 5) % fxFrames(p.fx!) : k * fxFrames(p.fx!), p.x, p.y, p.size, { rot: p.rot });
+  }
   function draw(): void {
-    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    for (const g of [front, back]) { g.setTransform(dpr, 0, 0, dpr, 0, 0); g.textAlign = 'center'; g.textBaseline = 'middle'; }
+    front.clearRect(0, 0, W, H);
+    c = back;
     c.fillStyle = yard.night ? '#0f1c3f' : '#6fc3ff'; c.fillRect(0, 0, W, ground - boyH() * 0.4);
     c.fillStyle = yard.night ? '#17512f' : '#8fd43a'; c.fillRect(0, ground - boyH() * 0.4, W, H);
-    if (shake > 0.4) c.translate(Math.round(rnd(-shake, shake)), Math.round(rnd(-shake, shake)));
-    c.textAlign = 'center'; c.textBaseline = 'middle';
+    if (shake > 0.4) { const x = Math.round(rnd(-shake, shake)), y = Math.round(rnd(-shake, shake)); back.translate(x, y); front.translate(x, y); }
     drawWorld();
     if (yard.deco && cam < 1) drawFx(c, yard.deco, 0, (wide ? W * 0.392 : W * 1.16) - cam * gap, ground - boyH() * (wide ? 0.3 : 0.42), boyH() * (wide ? 0.38 : 0.6));
     drawPosts();
@@ -485,19 +506,19 @@ export function startStage(root: HTMLElement): { goto: (u: number) => void; rest
       const x = boyX() + (it.u - cam) * gap;
       if (x > -60 && x < W + 60) drawFx(c, it.fx, 0, x, ground - boyH() * 0.5 + Math.sin(clock * 4 + it.u * 9) * 7, boyH() * 0.32);
     }
+    parts.filter(far).forEach(drawPart);
+    c = front;
     // 公園の相手
     if (cam > 3.4 && cam < 4.7) {
-      rivalX = boyX() + (4 - cam) * gap + (wide ? W * 0.14 : W * 0.42);
+      // 看板が 頭の高さまで 下りてくる画面では、看板の左の ふちまでに 立つ
+      const s = signs[4], reach = s.y + s.h > ground - boyH() ? s.x - boyH() * 0.3 : W;
+      rivalX = (4 - cam) * gap + Math.min(boyX() + W * (wide ? 0.14 : 0.42), wide ? reach : W);
       drawFx(c, 'shadow_l', 0, rivalX, ground - 4, boyH() * 0.6, { alpha: 0.4 });
       drawClip(c, 'team', 'rival', clock * 4, rivalX, ground - 4, (boyH() * 1.02) / BODY, { flip: true });
     }
     drawMates(false); drawBoy(); drawMates(true);
     if (ball.st === 'free' || ball.st === 'shot') drawFx(c, 'ball', ((Math.floor(ball.rot * 1.3) % 8) + 8) % 8, ball.x, ball.y, ballR() * 2);
-    for (const p of [...parts.filter((q) => !q.text), ...parts.filter((q) => q.text)]) { // 文字は いちばん手前
-      const k = p.age / p.life;
-      if (p.text) { c.globalAlpha = clamp((1 - k) * 3); dotText(c, p.text, p.x, p.y, p.size, p.color!); c.globalAlpha = 1; }
-      else drawFx(c, p.fx!, p.loop ? (p.age * 5) % fxFrames(p.fx!) : k * fxFrames(p.fx!), p.x, p.y, p.size, { rot: p.rot });
-    }
+    parts.filter((p) => !p.text && !far(p)).forEach(drawPart); parts.filter((p) => p.text).forEach(drawPart); // 文字は いちばん手前
     if (flash > 0) { c.fillStyle = `rgba(255,253,242,${flash})`; c.fillRect(-20, -20, W + 40, H + 40); }
   }
 
@@ -616,6 +637,8 @@ export function startStage(root: HTMLElement): { goto: (u: number) => void; rest
   resize();
   addEventListener('resize', () => { if (pin.clientWidth !== W || pin.clientHeight !== H) resize(); });
   void document.fonts.ready.then(measure);
+  const seen = new ResizeObserver(measure); // 書体が届く・挑戦状が出るなどで 文の高さが 変わったら 測り直す
+  root.querySelectorAll('.hero__top, .hero__foot, .sign').forEach((el) => seen.observe(el));
   preload();
   requestAnimationFrame(frame);
 

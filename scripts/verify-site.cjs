@@ -4,8 +4,9 @@
 //   看板のボタンが上の表示や画面の下に隠れない / 通しで遊べる（練習 → 進化 → PK 5 本 → カード → 共有の URL）/
 //   練習で選んだとおりのタイプに進化する / 挑戦状 / JS なし・動きを減らす設定で 全部読める / canonical・hreflang・OGP（画像が実在）
 //   効果の文字が 看板の裏に入らない / 立ち止まった主人公が 裏返し（背番号が 鏡文字）にならない /
+//   主人公が 看板の裏に入らない（場面の間で止めても）・止まる所で 絵が 看板の文に かぶらない /
 //   素材にボールの描き込みが残っていない・ボールの比が 1 つ・地面に場面と合わない線が無い・ロゴのふちが切れていない
-// 3 つずつ並べて走らせる（約 1 分）。
+// 3 つずつ並べて走らせる（約 2 分。ONLY=0,2,4… と ONLY=1,3,5… の 2 組に分けて 同時に走らせると 約 1 分）。
 const { chromium } = require(process.env.PW_PATH || 'playwright');
 const { launchHeadless } = require('./headless-browser.cjs');
 const fs = require('fs');
@@ -57,6 +58,8 @@ const note = (m) => { problems.push(m); console.log('NG ' + m); };
       lost: [...document.querySelectorAll('.tile h3, .tile p, .tile button')].filter((el) => { const t = el.closest('.tile').getBoundingClientRect(), b = el.getBoundingClientRect(); return b.bottom > t.bottom + 1 || b.right > t.right + 1; }).map((el) => el.textContent.trim().slice(0, 16)),
       fonts: [...document.fonts].filter((f) => f.status !== 'loaded').map((f) => `${f.family} ${f.weight}`),
     }), w);
+    const bar = await page.evaluate(() => { scrollTo({ top: 0, behavior: 'instant' }); return ['.hud .btn', '.hud'].map((q) => document.querySelector(q).getBoundingClientRect().height); });
+    if (bar[0] > 60 || bar[1] > 90) note(`${tag}: 上の表示が つぶれている（ボタン ${bar[0]}px・帯 ${bar[1]}px）`);
     if (r.over > 0) note(`${tag}: 横に ${r.over}px はみ出している`);
     if (r.small.length) note(`${tag}: 小さい押し所 ${r.small.join(' / ')}`);
     if (r.wide.length) note(`${tag}: 画面の外 ${r.wide.join(' / ')}`);
@@ -267,6 +270,54 @@ const note = (m) => { problems.push(m); console.log('NG ' + m); };
     await ctx.close();
   };
 
+  // 主人公は いつも 看板の手前（場面の間で 止めても 顔が 板に隠れない）。止まる所では、手前の絵が 看板の文やボタンに かぶらない
+  const depth = (lang, w, h) => async () => {
+    const tag = `前後 ${lang} ${w}x${h}`, ctx = await browser.newContext({ viewport: { width: w, height: h }, isMobile: w < 700, hasTouch: w < 700 }), page = await ctx.newPage();
+    await page.addInitScript(() => {
+      const real = CanvasRenderingContext2D.prototype.drawImage;
+      CanvasRenderingContext2D.prototype.drawImage = function (img, ...a) {
+        if (/\/(boy|girl)-/.test(img.src ?? '') && a.length === 8 && this.canvas.closest?.('.level__pin')) {
+          const m = this.getTransform(), k = this.canvas.getBoundingClientRect(), z = k.width / this.canvas.width;
+          window.__boy = { cv: this.canvas, x: k.left + (m.a * (a[4] + a[6] / 2) + m.e) * z, y: k.top + (m.d * a[5] + m.f) * z, h: m.d * a[7] * z };
+        }
+        return real.call(this, img, ...a);
+      };
+    });
+    await page.goto(base + (lang === 'en' ? 'en/' : ''), { waitUntil: 'load' });
+    await page.waitForTimeout(600);
+    let met = 0;
+    for (let u = 0; u <= 7; u = +(u + 0.125).toFixed(3)) {
+      if (u && u < 0.5) continue;
+      if (w < 820 ? u % 0.5 : u % 1 && (u % 1 < 0.3 || u % 1 > 0.7)) continue; // 看板が 主人公の所を 通るのは 間だけ
+      await at(page, u); await page.waitForTimeout(u % 1 ? 420 : u % 3 ? 900 : 2600);
+      if (u === 4) { await page.evaluate(() => document.querySelector('[data-choice="0"]').click()); await page.waitForTimeout(1500); }
+      const r = await page.evaluate((rest) => {
+        const { cv, x, y, h } = window.__boy, out = { met: 0, hid: [], over: [] };
+        cv.style.pointerEvents = 'auto';
+        for (const k of [0.15, 0.3, 0.5]) {
+          if (document.elementsFromPoint(x, y + h * k).some((e) => e.closest('.sign, .evo'))) out.met++;
+          const t = document.elementFromPoint(x, y + h * k); if (t !== cv) out.hid.push(`${k}: ${t?.className || t?.tagName}`);
+        }
+        cv.style.pointerEvents = '';
+        if (rest !== null) for (const el of document.querySelectorAll('.stop')[rest].querySelectorAll('.sign :is(h2, p, button, li, dd, a), .evo :is(h2, p), .hero :is(h1 span, .hero__lead span, .hero__tap, .sex, a)')) {
+          const text = document.createRange(); text.selectNodeContents(el);
+          const b = (el.matches('a, button, .sex') ? el : text).getBoundingClientRect(), z = cv.width / cv.clientWidth;
+          if (!b.width || b.right < 1 || b.left > innerWidth - 1 || getComputedStyle(el).visibility === 'hidden') continue;
+          const d = cv.getContext('2d').getImageData(b.left * z, b.top * z, Math.max(1, b.width * z), Math.max(1, b.height * z)).data;
+          let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 60) n++;
+          if (n > d.length / 4 * 0.02) out.over.push(`${el.textContent.trim().slice(0, 12)} ${Math.round(n / d.length * 400)}%`);
+        }
+        return out;
+      }, u % 1 ? null : u);
+      met += r.met;
+      if (r.hid.length) note(`${tag} 位置 ${u}: 主人公が隠れている ${r.hid.join(' / ')}`);
+      if (r.over.length) note(`${tag} 場面 ${u}: 絵が 看板の文に かぶっている ${r.over.join(' / ')}`);
+    }
+    if (process.env.SHOW) console.log(tag, '看板と重なった点', met);
+    if (w > h && !met) note(`${tag}: 主人公と看板が 1 度も重ならない（検査が 効いていない）`);
+    await ctx.close();
+  };
+
   const jobs = [
     run('ja', 0, 'speed'), run('ja', 1, 'technique'), run('en', 2, 'power'), run('ja', -1, 'balance'), challenge, skip,
     layout('ja', 320, 568), layout('ja', 375, 667), layout('ja', 390, 760), layout('ja', 768, 1024), layout('ja', 1024, 700), layout('ja', 1440, 900), layout('ja', 1920, 1080),
@@ -275,6 +326,9 @@ const note = (m) => { problems.push(m); console.log('NG ' + m); };
     head(''), head('en/'), head('c/boy-speed-0/'), head('en/c/girl-balance-5/'), art(),
     words(390, 664), words(393, 852), words(320, 568), words(1440, 900),
     facing(390, 664), facing(1280, 800),
+    depth('ja', 1243, 752), depth('ja', 1920, 1080), depth('en', 1024, 700), depth('ja', 900, 640), depth('ja', 820, 1180),
+    depth('ja', 390, 664), depth('en', 390, 664), depth('ja', 375, 553), depth('en', 375, 553), depth('en', 320, 568), depth('ja', 393, 852),
+    layout('ja', 900, 640), layout('en', 820, 1180),
   ];
   const only = process.env.ONLY ? new Set(process.env.ONLY.split(',').map(Number)) : null;
   const queue = jobs.map((f, i) => [f, i]).filter(([, i]) => !only || only.has(i));
