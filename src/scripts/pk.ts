@@ -1,8 +1,11 @@
 /** PK 5 本。キーパーは 毎回 3 方向から 等しい確率で えらぶ（くせなし）。 */
-import { drawBg, drawClip, drawFx, load, ready, clamp, rnd, fxFrames, BODY } from './art';
+import { drawBg, drawClip, drawFx, load, ready, clamp, rnd, fxFrames, BODY, BALL } from './art';
 import { S, atlasOf, clearPk, onChange, clipIn, emit, finishGrowing, rival, t } from './state';
 import { fill } from '../lib/copy';
 import { se } from './sound';
+
+/** 助走 → HIT で ボールに触れる → FLY 秒で ゴールに着く（shot.t の秒） */
+const HIT = 0.24, FLY = 0.34, LAND = HIT + FLY;
 
 const $ = <T extends HTMLElement>(q: string, r: ParentNode): T => r.querySelector<T>(q)!;
 
@@ -14,7 +17,7 @@ export function startPk(root: HTMLElement, still: boolean, onEnd: () => void): {
   const over = $('.pk__over', root), aims = $('.pk__aims', root);
   let W = 0, H = 0, dpr = 1, clock = 0, shake = 0;
   let log: boolean[] = [], gen = 0; // gen: やり直したら 前の回の 残りの処理を捨てる
-  let shot: { aim: number; dive: number; goal: boolean; t: number; h: number; told: boolean } | null = null;
+  let shot: { aim: number; dive: number; goal: boolean; t: number; h: number; told: boolean; hit: boolean } | null = null;
   let bits: { x: number; y: number; vx: number; vy: number; a: number; s: number; r: number }[] = [];
 
   function resize(): void {
@@ -22,14 +25,14 @@ export function startPk(root: HTMLElement, still: boolean, onEnd: () => void): {
     cv.width = W * dpr; cv.height = H * dpr;
   }
   const geo = () => {
-    const gw = Math.min(W * 0.84, H * 1.15, 760), gh = gw * 0.38, gx = W / 2, gy = H * 0.672;
+    const gw = Math.min(W * 0.84, H * 0.95, 760), gh = gw * 0.38, gx = W / 2, gy = H * 0.672;
     return { gw, gh, gx, gy, bx: W / 2, by: H * (W < 700 ? 0.84 : 0.88) };
   };
 
   function goalFrame(): void {
     const { gw, gh, gx, gy } = geo();
     const l = gx - gw / 2, p = Math.max(5, Math.round(gw * 0.016)), top = gy - gh;
-    const wob = shot?.goal && shot.t > 0.42 && shot.t < 1 ? Math.sin(shot.t * 40) * 5 * (1 - shot.t) : 0;
+    const wob = shot?.goal && shot.t > LAND - 0.04 && shot.t < LAND + 0.54 ? Math.sin(shot.t * 40) * 5 * (LAND + 0.54 - shot.t) : 0;
     c.fillStyle = 'rgba(20,32,60,.34)'; c.fillRect(l, top, gw, gh);
     c.fillStyle = 'rgba(255,255,255,.62)';
     const g = gw / 26;
@@ -43,48 +46,72 @@ export function startPk(root: HTMLElement, still: boolean, onEnd: () => void): {
     post(l - p, top - p, p, gh + p); post(l + gw, top - p, p, gh + p); post(l - p, top - p, gw + p * 2, p);
   }
 
+  /** 奥のゴールに合わせた線（ゴールエリアと ペナルティマーク）。背景の原画は 横から見たコートなので 使わない。
+   *  near = 蹴る子 ÷ キーパーの大きさ。人と同じ遠近で、ゴールラインから 11m 手前 = ボールの場所 */
+  function lines(near: number): void {
+    const { gw, gx, gy, bx, by } = geo();
+    const q = Math.max(3, Math.round(H * 0.0062)), sky = (by - gy) / (near - 1), far = 11 / (1 - 1 / near);
+    const zoom = (m: number): number => 1 / (1 - m / far), y = (m: number): number => gy + sky * (zoom(m) - 1);
+    const half = gw * 0.8, end = y(5.5);
+    c.fillStyle = '#f4f7e8';
+    c.fillRect(0, gy - q / 2, W, q);
+    for (const side of [-1, 1]) for (let v = gy; v < end; v += q) {
+      const at = (t: number): number => gx + side * half * ((t - gy) / sky + 1), l = Math.min(at(v), at(v + q));
+      c.fillRect(Math.round(l - q / 2), v, Math.abs(at(v + q) - at(v)) + q, q); // 1 段ごとに すき間なく つなぐ
+    }
+    const wide = half * zoom(5.5);
+    c.fillRect(gx - wide, end, wide * 2, q * 1.25);
+    c.fillRect(bx - q * 2, by - q, q * 4, q * 2); c.fillRect(bx - q * 3, by - q / 2, q * 6, q);
+  }
+
   function draw(): void {
     const { gw, gh, gx, gy, bx, by } = geo();
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (shake > 0.4) c.translate(Math.round(rnd(-shake, shake)), Math.round(rnd(-shake, shake)));
-    drawBg(c, 'stadium', W, H, H * 0.78, W * 0.2);
+    drawBg(c, 'stadium', W, H, H * 0.78, ((H * 0.78) / 0.655 / 1.5 - W) / 2); // 1 枚の まん中 = ゴールの まん中（芝の縞が ゴールへ向かう）
+    const kh = gh * 0.82, ku = kh / BODY, bh = Math.min(H * 0.36, W * 0.5);
+    lines(Math.max(1.4, bh / kh)); // 背の低い画面では 2 人が ほぼ同じ大きさになるので、線の遠近だけは 残す
     goalFrame();
-    const kh = gh * 0.82, ku = kh / BODY;
-    const k = shot ? clamp((shot.t - 0.12) / 0.34) : 0;
+    const k = shot ? clamp((shot.t - HIT) / FLY) : 0;
     // 相手のキーパー
-    if (shot && shot.t > 0.14) {
-      const side = shot.dive - 1, d = clamp((shot.t - 0.14) / 0.3);
+    if (shot && shot.t > HIT + 0.02) {
+      const side = shot.dive - 1, d = clamp((shot.t - HIT - 0.02) / 0.3);
       const kx = gx + side * gw * 0.31 * d;
       if (!side) drawClip(c, 'keeper', !shot.goal && k >= 1 ? 'catch' : 'ready', clock * 5, kx, gy, ku);
-      else drawClip(c, 'keeper', 'dive', shot.t > 1.3 ? 3 : d < 0.35 ? 0 : 1 + (d > 0.8 ? 1 : 0), kx, gy - Math.sin(d * Math.PI * 0.9) * gh * 0.2, ku * 1.05, { flip: side < 0 });
+      else drawClip(c, 'keeper', 'dive', shot.t > LAND + 0.84 ? 3 : d < 0.35 ? 0 : 1 + (d > 0.8 ? 1 : 0), kx, gy - Math.sin(d * Math.PI * 0.9) * gh * 0.2, ku * 1.05, { flip: side < 0 });
     } else drawClip(c, 'keeper', 'ready', clock * 5, gx + Math.sin(clock * 2.4) * gw * 0.02, gy, ku);
     // 蹴る子
-    const bh = Math.min(H * 0.36, W * 0.5), bu = bh / BODY, r = bh * 0.1;
-    const run = shot ? clamp(shot.t / 0.12) : 0;
-    const px = bx - bh * (0.62 - 0.24 * run);
+    const bu = bh / BODY, r = (bh * BALL) / 2;
+    const run = shot ? clamp(shot.t / HIT) : 0;
+    const px = bx - bh * (0.72 - 0.34 * run);
     const form = ready(atlasOf(S.sex, S.form)) ? S.form : 'kid';
     const atlas = atlasOf(S.sex, form);
-    const happy = shot && shot.goal && shot.t > 0.62;
+    const happy = shot && shot.goal && shot.t > LAND + 0.14;
+    // ボール。奥へ飛んでいるあいだは 蹴る子の後ろを通る（手前に描くと 顔の前を横切る）
+    const drawBall = (): void => {
+      if (!shot || shot.t < HIT) drawFx(c, 'ball', 0, bx, by - r, r * 2);
+      else {
+        const tx = gx + (shot.aim - 1) * gw * 0.35, ty = gy - gh * shot.h;
+        let x = bx + (tx - bx) * k, y = by - r + (ty - by + r) * k - Math.sin(k * Math.PI) * H * 0.07;
+        let s = (bh + (kh - bh) * k) * BALL; // 奥では キーパーの身長に合わせる
+        const after = shot.t - LAND;
+        if (after > 0) {
+          if (shot.goal) y = Math.min(gy - s / 2, ty + after * after * 900);
+          else if (shot.dive !== 1) { x += (shot.aim - 1) * after * W * 0.5; y -= after * 260 - after * after * 900; if (y > gy + 30) y = gy + 30; }
+          else s = 0; // まん中のセーブ: 絵の中の手がボールを持つ
+        }
+        if (k < 1) for (let i = 1; i < 5; i++) { const q = clamp(k - i * 0.07); drawFx(c, 'sparkle', i % 4, bx + (tx - bx) * q, by - r + (ty - by + r) * q - Math.sin(q * Math.PI) * H * 0.07, s * 0.7, { alpha: 0.8 - i * 0.15 }); }
+        if (s) drawFx(c, 'ball', (clock * 24) % 8, x, y, s);
+        if (after > 0 && after < 0.25) drawFx(c, 'impact', (after / 0.25) * 4, tx, ty, bh * 0.42);
+      }
+    };
+    if (k > 0.1) drawBall();
     drawFx(c, 'shadow_l', 0, px, by, bh * 0.56, { alpha: 0.4 });
-    if (shot && shot.t < 0.5) drawClip(c, atlas, clipIn(form, 'kick'), Math.min(3, shot.t * 9), px, by, bu);
+    if (shot && shot.t < HIT) drawClip(c, atlas, clipIn(form, 'run'), shot.t * 14, px, by, bu);
+    else if (shot && shot.t < LAND - 0.02) drawClip(c, atlas, clipIn(form, 'strike'), shot.t < HIT + 0.18 ? 0 : 1, px, by, bu);
     else if (happy && form !== 'attacker' && form !== 'allround') drawClip(c, atlas, 'celebrate', clock * 7, px, by - Math.abs(Math.sin(clock * 9)) * bh * 0.1, bu);
     else drawClip(c, atlas, clipIn(form, 'idle'), clock * 4, px, by, bu);
-    // ボール
-    if (!shot || shot.t < 0.12) drawFx(c, 'ball', 0, bx, by - r, r * 2);
-    else {
-      const tx = gx + (shot.aim - 1) * gw * 0.35, ty = gy - gh * shot.h;
-      let x = bx + (tx - bx) * k, y = by - r + (ty - by + r) * k - Math.sin(k * Math.PI) * H * 0.07;
-      let s = r * 2 * (1 - 0.42 * k);
-      const after = shot.t - 0.46;
-      if (after > 0) {
-        if (shot.goal) y = Math.min(gy - s / 2, ty + after * after * 900);
-        else if (shot.dive !== 1) { x += (shot.aim - 1) * after * W * 0.5; y -= after * 260 - after * after * 900; if (y > gy + 30) y = gy + 30; }
-        else s = 0; // まん中のセーブ: 絵の中の手がボールを持つ
-      }
-      if (k < 1) for (let i = 1; i < 5; i++) { const q = clamp(k - i * 0.07); drawFx(c, 'sparkle', i % 4, bx + (tx - bx) * q, by - r + (ty - by + r) * q - Math.sin(q * Math.PI) * H * 0.07, s * 0.7, { alpha: 0.8 - i * 0.15 }); }
-      if (s) drawFx(c, 'ball', (clock * 24) % 8, x, y, s);
-      if (after > 0 && after < 0.25) drawFx(c, 'impact', (after / 0.25) * 4, tx, ty, bh * 0.42);
-    }
+    if (k <= 0.1) drawBall();
     for (const b of bits) drawFx(c, 'confetti', (b.a * 3) % fxFrames('confetti'), b.x, b.y, b.s, { rot: b.r });
   }
 
@@ -116,10 +143,10 @@ export function startPk(root: HTMLElement, still: boolean, onEnd: () => void): {
     if (!S.type) finishGrowing();
     btns.forEach((x) => (x.disabled = true));
     const dive = Math.floor(Math.random() * 3);
-    shot = { aim, dive, goal: aim !== dive, t: 0, h: rnd(0.3, 0.78), told: false };
+    shot = { aim, dive, goal: aim !== dive, t: 0, h: rnd(0.3, 0.78), told: false, hit: false };
     if (dive === 1 && aim === 1) shot.h = 0.42;
-    se('whistle'); setTimeout(() => se('kick'), 260);
-    if (!raf) { shot.t = 1.2; shot.told = true; tell(shot.goal); draw(); const g = gen; setTimeout(() => { if (g === gen) next(); }, 700); }
+    se('whistle');
+    if (!raf) { se('kick'); shot.t = 1.3; shot.told = true; tell(shot.goal); draw(); const g = gen; setTimeout(() => { if (g === gen) next(); }, 700); }
   }));
 
   function reset(): void {
@@ -151,8 +178,9 @@ export function startPk(root: HTMLElement, still: boolean, onEnd: () => void): {
     clock += dt; shake *= 1 - Math.min(1, dt * 8);
     if (shot) {
       shot.t += dt * 0.92;
-      if (!shot.told && shot.t > 0.48) { shot.told = true; tell(shot.goal); }
-      if (shot.t > 1.75) next();
+      if (!shot.hit && shot.t >= HIT) { shot.hit = true; se('kick'); }
+      if (!shot.told && shot.t > LAND + 0.02) { shot.told = true; tell(shot.goal); }
+      if (shot.t > LAND + 1.29) next();
     }
     bits = bits.filter((b) => { b.a += dt; b.x += b.vx * dt; b.y += b.vy * dt; b.r += dt * 2; return b.y < H + 40; });
     draw();

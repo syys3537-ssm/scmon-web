@@ -58,14 +58,19 @@ atlas = {}
 
 def clip_atlas(name, clips):
     """clips = [(kind, manifest の名前, 出す名前)]"""
-    frames, meta = {}, {}
+    frames, meta, strikes = {}, {}, {}
     for kind, src, out in clips:
         c = MAN[kind][src]
+        if out.endswith("strike"):  # けりの 3・4 コマ目（ふり抜き → 立つ）の ボールなし
+            c = {**c, "frames": [f"{f}#" for f in c["frames"][2:4]]}
+            for f in c["frames"]: frames[(kind, f)] = without_ball(frame(kind, f[:-1]), c.get("scale", 1))
+            strikes[(kind, src)] = c
+            continue
         for f in c["frames"]:
             frames.setdefault((kind, f), frame(kind, f))
     sheet, pos = pack([(k, v) for k, v in frames.items()])
     for kind, src, out in clips:
-        c = MAN[kind][src]
+        c = strikes[(kind, src)] if out.endswith("strike") else MAN[kind][src]
         meta[out] = {
             "f": [pos[(kind, f)] for f in c["frames"]],
             "a": [round(v, 4) for v in c["anchor"]],
@@ -75,16 +80,68 @@ def clip_atlas(name, clips):
     save(sheet, f"{name}.webp")
     atlas[name] = meta
 
+BALL = 0.232  # 原画のボールの直径 ÷ 立ち姿の高さ（全タイプの けりの絵で測った。src/scripts/art.ts の BALL と同じ）
+def without_ball(im, scale):
+    """けりの絵から ボールだけを切り離す（残りは原画のまま）。画面のボールは 別に 1 個だけ描くので、
+    描き込まれたボールが残ると 2 個に見える（2026-12-31 ユーザー）。足先に触れているボールは その円だけを外し、
+    選手とつながっていない粒（離れたボール・光・線）も外す"""
+    im = im.copy(); px = im.load(); w, h = im.size
+    r = BALL * 254 / scale / 2
+    def disc(cx, cy, k):
+        return [(x, y) for x in range(max(0, int(cx - k)), min(w, int(cx + k) + 2)) for y in range(max(0, int(cy - k)), min(h, int(cy + k) + 2)) if (x - cx) ** 2 + (y - cy) ** 2 <= k * k]
+    def fade():  # 透明な所に接している 灰色のにじみ（原画の動きの線の残り）を 外側から順に外す
+        smoke = lambda v: v[3] > 0 and max(v[:3]) - min(v[:3]) < 20 and (v[3] < 200 or 40 < max(v[:3]) < 175)
+        todo = [(x, y) for x in range(w) for y in range(h) if smoke(px[x, y])]
+        while True:
+            gone = [(x, y) for x, y in todo if any(not (0 <= x + i < w and 0 <= y + j < h) or px[x + i, y + j][3] == 0 for i, j in ((1, 0), (-1, 0), (0, 1), (0, -1)))]
+            if not gone: return
+            for p in gone: px[p] = (0, 0, 0, 0)
+            out = set(gone); todo = [p for p in todo if p not in out]
+    grey = [[a > 200 and max(cr, g, b) - min(cr, g, b) < 32 for x in range(w) for cr, g, b, a in (px[x, y],)] for y in range(h)]
+    ring = [(dx, dy) for dx in range(-int(r), int(r) + 1, 3) for dy in range(-int(r), int(r) + 1, 3) if dx * dx + dy * dy <= (r * 0.94) ** 2]
+    def ballish(cx, cy):  # 円の中が ほぼ 白・灰・黒だけ（3px おきに見る）
+        return sum(1 for dx, dy in ring if 0 <= cx + dx < w and 0 <= cy + dy < h and grey[cy + dy][cx + dx]) / len(ring)
+    _, bx, by = max((ballish(x, y), x, y) for x in range(int(w * 0.45), int(w - r * 0.8), 4) for y in range(int(h * 0.45), int(h - r * 0.8), 4))
+    near = [(ballish(x, y), x, y) for x in range(bx - 6, bx + 7) for y in range(by - 6, by + 7)]
+    top = max(near)[0]
+    if top > 0.95:  # ボールらしい所が あるときだけ。いちばん高い点の まん中を 中心にする
+        tie = [(x, y) for v, x, y in near if v >= top - 0.003]
+        cx, cy = sum(p[0] for p in tie) / len(tie), sum(p[1] for p in tie) / len(tie)
+        cut = {p: px[p] for p in disc(cx, cy, r + 1.5)}
+        for p in cut: px[p] = (0, 0, 0, 0)
+        fade()
+        # 靴とボールが 1 本の黒いふちを分け合っている。靴の側の 5px は 靴のふちとして戻す
+        near5 = [(dx, dy) for dx in range(-5, 6) for dy in range(-5, 6) if dx * dx + dy * dy <= 26]
+        lit = lambda x, y: 0 <= x < w and 0 <= y < h and (x, y) not in cut and px[x, y][3] > 200 and max(px[x, y][:3]) > 90
+        back = [p for p, v in cut.items() if v[3] > 200 and max(v[:3]) < 60 and any(lit(p[0] + dx, p[1] + dy) for dx, dy in near5)]
+        for p in back: px[p] = cut[p]
+    fade()
+    seen, body = set(), []
+    for sy in range(h):
+        for sx in range(w):
+            if px[sx, sy][3] <= 40 or (sx, sy) in seen: continue
+            stack, part = [(sx, sy)], []; seen.add((sx, sy))
+            while stack:
+                x, y = stack.pop(); part.append((x, y))
+                for q in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+                    if 0 <= q[0] < w and 0 <= q[1] < h and q not in seen and px[q][3] > 40: seen.add(q); stack.append(q)
+            if len(part) > len(body): body = part
+    keep = set(body)
+    for x in range(w):
+        for y in range(h):
+            if (x, y) not in keep: px[x, y] = (0, 0, 0, 0)
+    return im
+
 ACES = ("Speed", "Technique", "Power", "Balance")
 for sx in ("boy", "girl"):
-    clip_atlas(f"{sx}-kid", [(sx, c, c) for c in ("idle", "dribble", "run", "kick", "eat", "coneDribble", "celebrate")])
+    clip_atlas(f"{sx}-kid", [(sx, c, c) for c in ("idle", "dribble", "run", "eat", "coneDribble", "celebrate")] + [(sx, "kick", "strike")])
     clip_atlas(f"{sx}-night", [(sx, c, c) for c in ("sleep", "byeWave")])
     clip_atlas(f"{sx}-junior", [
         (sx, f"junior{j}_{c}", f"{j.lower()}_{c}")
-        for j in ("Attacker", "Allround") for c in ("idle", "dribble", "kick", "evolve")
-    ])
+        for j in ("Attacker", "Allround") for c in ("idle", "dribble", "run", "evolve")
+    ] + [(sx, f"junior{j}_kick", f"{j.lower()}_strike") for j in ("Attacker", "Allround")])
     for a in ACES:
-        clip_atlas(f"{sx}-{a.lower()}", [(sx, f"ace{a}_{c}", c) for c in ("idle", "dribble", "run", "kick", "evolve", "celebrate", "shoot")])
+        clip_atlas(f"{sx}-{a.lower()}", [(sx, f"ace{a}_{c}", c) for c in ("idle", "dribble", "run", "celebrate")] + [(sx, f"ace{a}_kick", "strike")])
 clip_atlas("team", [("match", "mob_boy_run", "mobBoy"), ("match", "mob_girl_run", "mobGirl"), ("boy", "gk_walk", "gk"),
                     ("match", "rival1df_idle", "rival"), ("match", "rival1df_run", "rivalRun")])
 clip_atlas("keeper", [("match", "rival4gk_ready", "ready"), ("match", "rival4gk_dive", "dive"), ("match", "rival4gk_catch", "catch")])
@@ -112,15 +169,43 @@ sheet, pos = pack([(n, prop(n) if n.startswith("fx_ball") else small(prop(n))) f
 save(sheet, "fx.webp")
 atlas["fx"] = {k: {"f": [pos[n] for n in names], "a": [0.5, 0.5], "t": 0.08, "s": 1} for k, names in fx.items()}
 
+# 地面の線。原画は 1 枚で 1 つのコートなので、鏡で横につなぐ・別の向きのゴールを置く と 線が合わなくなる（2026-12-31 ユーザー）。
+# 場面と合わない線は まわりの地面で埋め、合う線だけ残す:
+#   park = 線なし（奥のゴールは コートの外） / school = 奥のゴールの前の ゴールエリアだけ / town・stadium = 奥のタッチラインだけ
+#   ハーフラインと センターサークルは 原画の切り出しを MARK として 1 場面に 1 回だけ置く（src/scripts/art.ts の MARK と同じ位置）
+#   PK のゴールエリアは 奥のゴールに合わせて src/scripts/pk.ts が引く
+GROUND = {"park": (655, None, None, 13), "school": (655, (660, 684), (268, 660, 756, 722)), "town": (886, (886, 906), None), "stadium": (858, (858, 874), None)}
+MARK = {"town": (360, 906, 664, 1236), "stadium": (368, 874, 656, 1196)}
+def plain_ground(im, top, line, keep, pad=5):
+    """top より下の白い線を 近くの地面の色で埋める。line の帯は 端から端まで つなげ、keep の枠は そのまま残す"""
+    src = im.load(); w, h = im.size; out = im.copy(); px = out.load()
+    held = lambda x, y: bool(keep) and keep[0] <= x < keep[2] and keep[1] <= y < keep[3]
+    end = 1250  # 線は ここより上にしか無い
+    white = {(x, y) for y in range(top, end) for x in range(w) if src[x, y][2] > 125 and max(src[x, y]) - min(src[x, y]) < 95}
+    mask = {(x + i, y + j) for x, y in white for i in range(-5, 6) for j in range(-pad, pad + 1) if 0 <= x + i < w and top <= y + j < h}
+    for x, y in mask:
+        if held(x, y): continue
+        for k in range(1, 200):
+            spot = next(((a, b) for a, b in ((x + k, y), (x - k, y), (x, y + k), (x, y - k)) if 0 <= a < w and top <= b < h and (a, b) not in mask), None)
+            if spot: px[x, y] = src[spot]; break
+    if line:
+        for y in range(*line):
+            for x in range(w):
+                if not held(x, y): px[x, y] = src[w // 2 - 30 + x % 24, y] if not keep else src[200 + x % 48, y]
+    return out
+
 # 背景（1024x1536）
 BG = {"yard-morning": "bg_yard_morning", "yard-day": "bg_yard_day", "yard-evening": "bg_yard_evening", "yard-night": "bg_yard_night",
       "yard-rain": "bg_yard_cloudy_day", "yard-snow": "bg_yard_snow_day", "yard-snow-night": "bg_yard_snow_night", "yard-rainbow": "bg_yard_rainbow_day",
       "dining": "bg_room_dining", "park": "bg_pitch_tier1", "school": "bg_pitch_tier2", "town": "bg_pitch_tier3", "stadium": "bg_pitch_tier4", "evolution": "bg_evolution"}
 for out, n in BG.items():
-    save(Image.open(next((XC / f"{n}.imageset").glob("*.png"))).convert("RGB"), f"bg-{out}.webp", quality=78)
+    im = Image.open(next((XC / f"{n}.imageset").glob("*.png"))).convert("RGB")
+    if out in MARK: save(im.crop(MARK[out]), f"mark-{out}.webp", quality=86)
+    save(plain_ground(im, *GROUND[out]) if out in GROUND else im, f"bg-{out}.webp", quality=78)
 
 # ロゴ（「ン」の点 = ボールを 別にするための 位置は stage.ts）
-logo = Image.open(next((XC / "logo_title.imageset").glob("*.png"))).convert("RGBA")
+# アプリの logo_title は 切り出しで 下の濃紺のふちが 12px 落ちている（2026-12-31 ユーザー）ので、原画から 余白つきで切り出す
+logo = Image.open(SRC / "assets_src/generated/20261119_logo/logo_a.png").convert("RGBA").crop((28, 122, 1504, 898)).resize((960, 505), Image.LANCZOS)
 save(logo, "logo.webp")
 
 # DOM で使う 並び（background-position で 1 枚から出す）

@@ -3,6 +3,7 @@
 // 見るもの: 横にはみ出さない（7 幅）/ 404・JS のエラー・外部へのリクエストが 0 / 押せる所は 44px 以上 / 書体が読める /
 //   看板のボタンが上の表示や画面の下に隠れない / 通しで遊べる（練習 → 進化 → PK 5 本 → カード → 共有の URL）/
 //   練習で選んだとおりのタイプに進化する / 挑戦状 / JS なし・動きを減らす設定で 全部読める / canonical・hreflang・OGP（画像が実在）
+//   素材にボールの描き込みが残っていない・ボールの比が 1 つ・地面に場面と合わない線が無い・ロゴのふちが切れていない
 // 3 つずつ並べて走らせる（約 1 分）。
 const { chromium } = require(process.env.PW_PATH || 'playwright');
 const { launchHeadless } = require('./headless-browser.cjs');
@@ -163,12 +164,62 @@ const note = (m) => { problems.push(m); console.log('NG ' + m); };
     await ctx.close();
   };
 
+  // 素材: ボールの描き込みが 残っていない（画面のボールは 別に 1 個 描く）・大きさの比が 1 つ・ロゴのふちが 切れていない
+  const art = () => async () => {
+    const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
+    const ratio = [read('src/scripts/art.ts').match(/BALL = ([\d.]+)/)[1], read('scripts/prepare-assets.py').match(/BALL = ([\d.]+)/)[1]];
+    if (ratio[0] !== ratio[1]) note(`素材: ボールの比が 2 通り ${ratio}`);
+    // 地面の線: 背景に 場面と合わない線が 残っていない（鏡でつないでも 別の向きのゴールを置いても おかしくならない）
+    const mark = [read('src/scripts/art.ts'), read('scripts/prepare-assets.py')].map((s) => JSON.stringify(['town', 'stadium'].map((n) => s.match(new RegExp(`MARK.*?${n}"?: [\\[(]([^\\])]+)`))?.[1])));
+    if (mark[0] !== mark[1] || mark[0].includes('null')) note(`素材: ハーフラインの位置が 2 通り ${mark}`);
+    const { ctx, page } = await open('素材', base, { viewport: { width: 400, height: 700 } });
+    const r = await page.evaluate(async ({ atlas, ball, base }) => {
+      const pixels = async (name) => { const b = await createImageBitmap(await (await fetch(`${base}media/${name}.webp`)).blob()); const c = new OffscreenCanvas(b.width, b.height).getContext('2d'); c.drawImage(b, 0, 0); return c.getImageData(0, 0, b.width, b.height); };
+      const score = {};
+      for (const name of Object.keys(atlas).filter((n) => /^(boy|girl)-(?!night)/.test(n))) {
+        const im = await pixels(name);
+        for (const [clip, k] of Object.entries(atlas[name])) k.f.forEach(([fx, fy, w, h], i) => {
+          const R = (ball * 254) / k.s / 2, ring = [];
+          for (let x = -R; x <= R; x += 4) for (let y = -R; y <= R; y += 4) if (Math.hypot(x, y) <= R * 0.92) ring.push([x, y]);
+          const arc = [-60, -40, -20, 0, 20, 40, 60].map((g) => [Math.cos((g * Math.PI) / 180) * R * 1.22, Math.sin((g * Math.PI) / 180) * R * 1.22]); // 右側は 丸く抜けている
+          let best = 0;
+          for (let cx = R * 0.8; cx < w - R * 0.8; cx += 3) for (let cy = h * 0.4; cy < h - R * 0.8; cy += 3) {
+            let grey = 0, white = 0;
+            for (const [x, y] of ring) { const X = Math.round(cx + x), Y = Math.round(cy + y); if (X < 0 || Y < 0 || X >= w || Y >= h) continue; const p = ((fy + Y) * im.width + fx + X) * 4, d = im.data, hi = Math.max(d[p], d[p + 1], d[p + 2]); if (d[p + 3] > 200 && hi - Math.min(d[p], d[p + 1], d[p + 2]) < 32) { grey++; if (hi > 150) white++; } }
+            const clear = arc.filter(([x, y]) => { const X = Math.round(cx + x), Y = Math.round(cy + y); return X >= w || Y < 0 || Y >= h || im.data[((fy + Y) * im.width + fx + X) * 4 + 3] < 40; }).length;
+            if (white > ring.length * 0.25 && clear >= arc.length - 1) best = Math.max(best, grey / ring.length);
+          }
+          score[`${name} ${clip} ${i}`] = +best.toFixed(3);
+        });
+      }
+      const lines = {};
+      for (const [name, top] of [['park', 665], ['school', 735], ['town', 915], ['stadium', 885]]) {
+        const im = await pixels(`bg-${name}`), d = im.data; let n = 0;
+        for (let p = top * im.width * 4; p < 1250 * im.width * 4; p += 4) if (Math.min(d[p], d[p + 1], d[p + 2]) > 185) n++;
+        lines[name] = n;
+      }
+      const logo = await pixels('logo'), a = (x, y) => logo.data[(y * logo.width + x) * 4 + 3] > 40;
+      const row = (y) => { let n = 0; for (let x = 0; x < logo.width; x++) n += a(x, y); return n / logo.width; }, col = (x) => { let n = 0; for (let y = 0; y < logo.height; y++) n += a(x, y); return n / logo.height; };
+      return { score, lines, logo: [row(0), row(logo.height - 1), col(0), col(logo.width - 1)], tag: document.querySelector('.hero__logo').getAttribute('height') - logo.height };
+    }, { atlas: JSON.parse(read('src/lib/atlas.json')), ball: Number(ratio[0]), base });
+    if (process.env.SHOW) console.log(JSON.stringify(r));
+    const seen = Object.entries(r.score).map(([k, v]) => [k, / dribble | \w+_dribble /.test(k), v > 0.94]);
+    const left = seen.filter(([k, has, ball]) => !has && ball && !/coneDribble/.test(k)).map(([k]) => k);
+    if (left.length) note(`素材: ボールが描き込まれたまま ${left.join(' / ')}`);
+    const found = seen.filter(([, has]) => has), hit = found.filter(([, , ball]) => ball).length;
+    if (hit < found.length * 0.8) note(`素材: ボールを見つける検査が 効いていない（ボール入りの絵 ${found.length} コマ中 ${hit}）`);
+    if (Math.max(...r.logo) > 0.05) note(`素材: ロゴのふちが切れている（上・下・左・右の端の うまり ${r.logo.map((v) => v.toFixed(2))}）`);
+    for (const [n, v] of Object.entries(r.lines)) if (v > 60) note(`素材: ${n} の地面に 白い線が残っている（${v} 画素）`);
+    if (r.tag) note('素材: ロゴの height が 画像と違う');
+    await ctx.close();
+  };
+
   const jobs = [
     run('ja', 0, 'speed'), run('ja', 1, 'technique'), run('en', 2, 'power'), run('ja', -1, 'balance'), challenge, skip,
     layout('ja', 320, 568), layout('ja', 375, 667), layout('ja', 390, 760), layout('ja', 768, 1024), layout('ja', 1024, 700), layout('ja', 1440, 900), layout('ja', 1920, 1080),
     layout('en', 320, 568), layout('en', 390, 760), layout('en', 1280, 720), layout('en', 1280, 600),
     still('ja', false), still('en', false), still('ja', true), still('en', true), still('ja', true, 844, 390),
-    head(''), head('en/'), head('c/boy-speed-0/'), head('en/c/girl-balance-5/'),
+    head(''), head('en/'), head('c/boy-speed-0/'), head('en/c/girl-balance-5/'), art(),
   ];
   const only = process.env.ONLY ? new Set(process.env.ONLY.split(',').map(Number)) : null;
   const queue = jobs.map((f, i) => [f, i]).filter(([, i]) => !only || only.has(i));

@@ -3,7 +3,7 @@
  *   位置 u … 0（庭）〜 7（決勝）。整数の所で「止まる」
  *   ボール … logo（ロゴの点）→ free（物理）→ foot（足元）→ shot（タップした所へ）→ free …
  */
-import { drawBg, drawClip, drawFx, dotText, fxFrames, image, load, ready, clamp, smooth, rnd, clipOf, BODY, POSE } from './art';
+import { drawBg, drawClip, drawFx, dotText, fxFrames, image, load, ready, clamp, smooth, rnd, clipOf, BODY, BALL, HAS_BALL, POSE } from './art';
 import { S, trained, atlasOf, clipIn, decideAce, decideJunior, emit, scores, t, type Form } from './state';
 import { fill } from '../lib/copy';
 import { se, scrollNote } from './sound';
@@ -100,7 +100,7 @@ export function startStage(root: HTMLElement): { goto: (u: number) => void; rest
   let shake = 0, flash = 0;
 
   // ── ロゴのドット（素材の 10px 角 = 1 粒）
-  const CELL = 10, HOLE = { x: 763, y: 163, r: 61 };
+  const CELL = 10, HOLE = { x: 762, y: 165, r: 61 };
   let cells: { sx: number; sy: number; x: number; y: number; vx: number; vy: number; rest: number }[] = [];
   let logoCv: HTMLCanvasElement | null = null;
   let loose = false;
@@ -173,8 +173,15 @@ export function startStage(root: HTMLElement): { goto: (u: number) => void; rest
   let boyDx = 0, dash = 0, clock = 0;
   const play = (clip: string, sec: number, rate = 9): void => { act = { clip, from: clock, until: clock + sec, rate }; };
   const footX = (): number => boyX() + boyDx + boyH() * 0.3 * dir;
-  const ballR = (): number => boyH() * 0.095;
+  const grow = (): number => (S.form === 'kid' ? 1 : S.form === 'attacker' || S.form === 'allround' ? 1.05 : 1.1);
+  const ballR = (): number => (boyH() * grow() * BALL) / 2;
 
+  /** ける。足元に（または 近くに）ボールがあれば 飛ばし、無ければ 空振りの絵だけ */
+  function strike(tx: number, ty: number, has = true): void {
+    play('strike', 0.36, 5.6);
+    if (has) Object.assign(ball, { st: 'shot', t: 0, fx: footX(), fy: ground - ballR(), tx, ty });
+    se('kick');
+  }
   function shootAt(x: number, y: number): void {
     if (evoLock()) return;
     if (ball.st === 'logo') { ball.st = 'free'; const b = logoBall(); ball.x = b.x; ball.y = b.y; ball.vx = -40; ball.vy = -260; se('kick'); return; }
@@ -183,9 +190,7 @@ export function startStage(root: HTMLElement): { goto: (u: number) => void; rest
     if (!S.startedAt) S.startedAt = performance.now();
     if (!S.type) S.kicks++;
     dir = x >= boyX() ? 1 : -1;
-    play('kick', 0.42, 10);
-    Object.assign(ball, { st: 'shot', t: 0, fx: footX(), fy: ground - ballR(), tx: x, ty: Math.min(y, ground - 20) });
-    se('kick');
+    strike(x, Math.min(y, ground - 20));
     add({ fx: 'dust', x: footX(), y: ground - 8, life: 0.35, size: boyH() * 0.4 });
     emit();
   }
@@ -330,8 +335,7 @@ export function startStage(root: HTMLElement): { goto: (u: number) => void; rest
 
   function drawBoy(): void {
     const x = boyX() + boyDx, h = boyH();
-    const grow = S.form === 'kid' ? 1 : S.form === 'attacker' || S.form === 'allround' ? 1.05 : 1.1;
-    const unit = (h * grow) / BODY;
+    const unit = (h * grow()) / BODY;
     const form: Form = ready(atlasOf(S.sex, S.form)) ? S.form : 'kid'; // 絵が届いていなければ 子どもの姿のまま
     const atlas = atlasOf(S.sex, form);
     if (evo && Math.abs(cam - (evo.big ? 6 : 3)) < 0.5) {
@@ -352,16 +356,16 @@ export function startStage(root: HTMLElement): { goto: (u: number) => void; rest
     const hop = cheer > 0 ? Math.abs(Math.sin(cheer * 9)) * h * 0.16 : 0;
     drawFx(c, 'shadow_l', 0, x, ground, h * 0.6, { alpha: 0.4 });
     const moving = Math.abs(vel) > 40 || dash > 0;
-    let clip = 'idle', frame = clock * 4, own = ball.st === 'foot';
+    let clip = 'idle', frame = clock * 4;
     if (act && clock < act.until) {
       clip = act.clip; frame = (clock - act.from) * act.rate;
-      if (clip === 'coneDribble' || clip === 'eat') own = false;
-      if (clip === 'kick') { frame = Math.min(3, frame); own = false; }
-    } else if (moving) {
-      clip = 'dribble'; frame = stride;
-      // 女の子のスピードタイプは ドリブルの原画に にじみがあるので 走る絵 + ボール
-      if (ball.st !== 'foot' || (S.sex === 'girl' && form === 'speed')) { if (clipOf(atlas, clipIn(form, 'run'))) clip = 'run'; } else own = false;
-    } else if (form === 'kid' && Math.abs(cam - 1) < 0.12) { clip = 'eat'; frame = 0; own = false; }
+      if (clip === 'strike') frame = Math.min(1, frame);
+    } else if (moving) { clip = 'dribble'; frame = stride; }
+    else if (form === 'kid' && Math.abs(cam - 1) < 0.12) { clip = 'eat'; frame = 0; }
+    // ボール入りの絵は 足元に ボールがあるときだけ。女の子のスピードタイプの ドリブルは 原画に にじみがあるので 走る絵 + ボール
+    if (HAS_BALL.has(clip) && (ball.st !== 'foot' || (S.sex === 'girl' && form === 'speed') || !clipOf(atlas, clipIn(form, clip)))) clip = 'run';
+    if (!clipOf(atlas, clipIn(form, clip))) { clip = 'idle'; frame = clock * 4; }
+    const own = ball.st === 'foot' && !HAS_BALL.has(clip) && clip !== 'eat';
     const flip = dir < 0 && clip !== 'eat';
     drawClip(c, atlas, clipIn(form, clip), frame, x, ground - hop, unit, { flip });
     if (own) drawFx(c, 'ball', (((clock * (moving ? 14 : 0)) % 8) + 8) % 8, footX(), ground - ballR(), ballR() * 2);
@@ -388,7 +392,7 @@ export function startStage(root: HTMLElement): { goto: (u: number) => void; rest
     const f = cam - i;
     const scroll = (k: number): number => (cam - k) * gap * 0.62 + W * 0.16;
     const wipe = clamp((f - 0.32) / 0.36);
-    drawBg(c, wipe >= 1 ? BGS[i + 1] : BGS[i], W, H, ground, scroll(wipe >= 1 ? i + 1 : i));
+    drawBg(c, wipe >= 1 ? BGS[i + 1] : BGS[i], W, H, ground, scroll(wipe >= 1 ? i + 1 : i), W * 0.66);
     if (wipe > 0 && wipe < 1) {
       const n = wide ? 22 : 11, z = Math.ceil(W / n), rows = Math.ceil(H / z);
       c.save(); c.beginPath();
@@ -397,7 +401,7 @@ export function startStage(root: HTMLElement): { goto: (u: number) => void; rest
         if (wipe * 1.5 > (n - x) / n + noise * 0.42) c.rect(x * z, y * z, z, z);
       }
       c.clip();
-      drawBg(c, BGS[i + 1], W, H, ground, scroll(i + 1));
+      drawBg(c, BGS[i + 1], W, H, ground, scroll(i + 1), W * 0.66);
       c.restore();
     }
   }
@@ -521,7 +525,7 @@ export function startStage(root: HTMLElement): { goto: (u: number) => void; rest
       const n = Number(b.dataset.train), used = S.train.reduce((a, v) => a + v, 0);
       if (trained()) return;
       S.train[n]++; se('train');
-      play(['coneDribble', 'kick', 'kick'][n], n ? 0.45 : 0.8, 10);
+      if (n) strike(boyX() + dir * W * 0.3, ground - boyH() * (n === 1 ? 0.7 : 1.1), ball.st === 'foot'); else play('coneDribble', 0.8, 10);
       pop(`${[t.hud.speed, t.hud.technique, t.hud.power][n]} +1`, boyX(), up(), ['#ff8d9a', '#8af0a4', '#ffd23f'][n]);
       const left = 4 - used;
       say($('[data-train-left]', root), left ? fill(t.train.left, { n: left }) : t.train.done);
@@ -536,7 +540,7 @@ export function startStage(root: HTMLElement): { goto: (u: number) => void; rest
       $('[data-good]', root).textContent = o.good; $('[data-care]', root).textContent = o.care;
       $('.answer', root).classList.add('on');
       measure();
-      if (n === 1) { play('kick', 0.42, 10); if (ball.st === 'foot') Object.assign(ball, { st: 'shot', t: 0, fx: footX(), fy: ground - ballR(), tx: W * 0.96, ty: ground - boyH() * 0.4 }); se('kick'); }
+      if (n === 1) strike(W * 0.96, ground - boyH() * 0.4, ball.st === 'foot');
       else { dash = 1; se(n ? 'hit' : 'get'); if (n === 2) { shake = 8; add({ fx: 'emo_exclaim', x: rivalX, y: up(), life: 0.9, size: boyH() * 0.2 }); } }
     } else if (b.dataset.call !== undefined) {
       cheer = 1.4; se('train'); say(b, t.team.called);
@@ -556,8 +560,8 @@ export function startStage(root: HTMLElement): { goto: (u: number) => void; rest
   function preload(): void {
     need(`bg-${yard.bg}`, `${S.sex}-kid`, 'fx', 'logo', 'forms');
     if (cam > 0.02 || idle) need('bg-dining', 'bg-school', 'bg-evolution', `${S.sex}-junior`);
-    if (cam > 1.5) need('bg-park', 'team', 'bg-town');
-    if (cam > 3.3) need(`${S.sex}-speed`, `${S.sex}-technique`, `${S.sex}-power`, `${S.sex}-balance`, 'bg-stadium', 'keeper');
+    if (cam > 1.5) need('bg-park', 'team', 'bg-town', 'mark-town');
+    if (cam > 3.3) need(`${S.sex}-speed`, `${S.sex}-technique`, `${S.sex}-power`, `${S.sex}-balance`, 'bg-stadium', 'mark-stadium', 'keeper');
   }
   let idle = false;
   setTimeout(() => { idle = true; preload(); }, 2500);

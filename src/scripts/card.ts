@@ -76,7 +76,7 @@ export function drawCard(c: C, o: CardData): void {
   c.fillStyle = T.b; c.font = `${fit(c, o.title, 540, 48)}px "SCM Dot"`; c.fillText(o.title, 100, 1044);
   c.fillStyle = INK; const ns = fit(c, o.name, 560, 112); c.font = `${ns}px "SCM Dot"`; c.fillText(o.name, 96, 1160);
   const logo = image('logo');
-  if (logo) { c.imageSmoothingEnabled = true; c.drawImage(logo, W - 340, 990, 250, 128); c.imageSmoothingEnabled = false; }
+  if (logo) { c.imageSmoothingEnabled = true; c.drawImage(logo, W - 340, 988, 250, 131.5); c.imageSmoothingEnabled = false; }
   c.fillStyle = INK; c.fillRect(100, 1188, W - 200, 6);
   c.font = '40px "SCM Dot"'; c.fillText('PK', 100, 1252); pkBalls(c, o.pk, 194, 1238, 54, 64);
   c.textAlign = 'right';
@@ -109,7 +109,7 @@ export function drawOg(c: C, sex: Sex, type: AceType, pk: number): void {
   c.textBaseline = 'middle';
   dotText(c, t.friend.p, 640, 512, 28, CREAM, INK, 0.3);
   const logo = image('logo');
-  if (logo) { c.imageSmoothingEnabled = true; c.drawImage(logo, 982, 508, 190, 97); }
+  if (logo) { c.imageSmoothingEnabled = true; c.drawImage(logo, 982, 506, 190, 100); }
 }
 
 /** サイトの OGP（1200x630）。小さく出ても「ちびっこ → 4 人のエース」が分かる構図 */
@@ -123,7 +123,7 @@ export function drawSiteOg(c: C, lang: Lang): void {
   c.textAlign = 'left'; c.textBaseline = 'middle';
   t.hero.h1.forEach((s, i) => dotText(c, s, 48, 88 + i * 100, lang === 'ja' ? 88 : 96, CREAM, INK, 0.24));
   const logo = image('logo');
-  if (logo) { c.imageSmoothingEnabled = true; c.drawImage(logo, 886, 34, 280, 143); c.imageSmoothingEnabled = false; }
+  if (logo) { c.imageSmoothingEnabled = true; c.drawImage(logo, 886, 32, 280, 147); c.imageSmoothingEnabled = false; }
   drawFx(c, 'shadow_l', 0, 150, 592, 170, { alpha: 0.4 });
   drawClip(c, 'boy-kid', 'idle', 0, 150, 592, 270 / BODY);
   c.fillStyle = INK; for (let i = 0; i < 6; i++) c.fillRect(288 + i * 12, 420 + i * 12, 12, 144 - i * 24);

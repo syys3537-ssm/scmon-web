@@ -31,6 +31,10 @@ export const POSE: Record<string, number> = { speed: 1, technique: 1, power: 1, 
 
 /** 子ども時代の立ち姿の高さ（素材の画素 × scale）。身長の物差し */
 export const BODY = 254;
+/** ボールの直径 ÷ 身長。原画の けりの絵の比（scripts/prepare-assets.py の BALL と同じ）。画面のボールは 必ず これで大きさを決める */
+export const BALL = 0.232;
+/** ボールが 描き込まれている絵。足元に ボールがあるときだけ使い、そのときは 別のボールを描かない（画面のボールは いつも 1 個） */
+export const HAS_BALL = new Set(['dribble', 'coneDribble']);
 
 export interface Draw { flip?: boolean; alpha?: number; rot?: number; tint?: string }
 const tintCv = document.createElement('canvas');
@@ -83,7 +87,10 @@ export const fxFrames = (name: string): number => clipOf('fx', name)?.f.length ?
 
 /** 背景。素材の 7 割の高さを 地面（足元）に合わせ、左右は 鏡にして 続ける */
 const FEET = 0.7, FEET_OF: Record<string, number> = { stadium: 0.655 };
-export function drawBg(c: CanvasRenderingContext2D, name: string, W: number, H: number, ground: number, scroll: number): void {
+/** ハーフラインと センターサークル（原画の切り出し）を 重ねる位置。1 つの場面に 1 回だけ（scripts/prepare-assets.py の MARK と同じ） */
+export const MARK: Record<string, number[]> = { town: [360, 906, 664, 1236], stadium: [368, 874, 656, 1196] };
+/** mark = 線を重ねる場所（世界の座標。そこを含む 1 枚だけ）。無ければ 線なしの地面 */
+export function drawBg(c: CanvasRenderingContext2D, name: string, W: number, H: number, ground: number, scroll: number, mark?: number): void {
   const img = image(`bg-${name}`);
   if (!img) return;
   c.imageSmoothingEnabled = false;
@@ -102,6 +109,8 @@ export function drawBg(c: CanvasRenderingContext2D, name: string, W: number, H: 
     c.save();
     if (((i % 2) + 2) % 2 === 1) { c.translate(x + w, 0); c.scale(-1, 1); } else c.translate(x, 0);
     c.drawImage(img, 0, top, w + 1, h);
+    const m = mark !== undefined && Math.floor(mark / w) === i ? image(`mark-${name}`) : null;
+    if (m) { const [l, t, r, b] = MARK[name], s = h / img.height; c.drawImage(m, l * s, top + t * s, (r - l) * s, (b - t) * s); }
     c.restore();
   }
 }

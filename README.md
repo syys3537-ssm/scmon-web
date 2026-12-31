@@ -45,7 +45,7 @@ npx astro preview --port 4329 & npm run verify -- http://localhost:4329/scmon-we
 
 ## 素材
 
-`public/media/` は `scripts/prepare-assets.py` が `../SCMON` の原画から切り出しのまま組んだもの（描き直さない・色を変えない）。
+`public/media/` は `scripts/prepare-assets.py` が `../SCMON` の原画から切り出しのまま組んだもの（描き直さない・色を変えない）。外しているのは 2 つだけ: けりの絵に描き込まれたボール（画面のボールは別に 1 個描く）と、背景の地面の線のうち場面のゴールと合わないもの。
 書体は SIL OFL: 見出し「SCM Dot」は DotGothic16 を太らせた派生、本文は M PLUS Rounded 1c のサブセット（`public/fonts/` にライセンス全文）。
 
 ## 公開
