@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """サイトの画像を ../SCMON の素材から組む（生成物は public/media と src/lib/*.json。コミットする）。
 
-決まり: キャラクターは アプリと同じ「原画の切り出し」を そのまま並べるだけ。描き直さない・色を変えない・縮めない。
+決まり: キャラクターは アプリと同じ「原画の切り出し」を そのまま並べるだけ。描き直さない・色を変えない。原画ごとの 背の違いは manifest の scale で そろえる（アプリと同じ）。
 使い方: npm run assets   （要 Pillow。元の場所を変えるときは SCMON_DIR=...）
 """
 import json, os, sys, glob
@@ -220,12 +220,17 @@ crests = [prop(f"crest_{i}", "Crests") for i in crest_ids]
 crests = [c.resize((112, round(c.height * 112 / c.width)), Image.LANCZOS) if c.width > 112 else c for c in crests]
 cw = max(max(c.size) for c in crests)
 strip("crests.webp", crests, (cw, cw))
+def stand(kind, clip, grow=1.0):
+    """立ち姿 1 枚。原画の背は 形態ごとに違う（エースのスピードは 224px・パワーは 264px）ので、manifest の scale を必ず掛ける"""
+    c = MAN[kind][clip]; im = frame(kind, c["frames"][0]); k = c.get("scale", 1) * grow
+    return im.resize((round(im.width * k), round(im.height * k)), Image.LANCZOS)
+GROW = {"": 1 / 1.1, "juniorAttacker_": 1.05 / 1.1, "juniorAllround_": 1.05 / 1.1}  # 育つと 背がのびる（stage.ts の grow と同じ比）
 forms = []
 for sx in ("boy", "girl"):
-    forms += [frame(sx, f"{sx}_{f}idle_0") for f in ("", "juniorAttacker_", "juniorAllround_", "aceSpeed_", "aceTechnique_", "acePower_", "aceBalance_")]
+    forms += [stand(sx, f"{f}idle", GROW.get(f, 1)) for f in ("", "juniorAttacker_", "juniorAllround_", "aceSpeed_", "aceTechnique_", "acePower_", "aceBalance_")]
 fw, fh = max(f.width for f in forms), max(f.height for f in forms)
 strip("forms.webp", forms, (fw, fh))
-packs = [frame("team", f"team_{k}_idle_0") for k in ("ayumu", "mio", "kenta", "riku", "kou", "hana", "hiro", "an")]
+packs = [stand("team", f"{k}_idle") for k in ("ayumu", "mio", "kenta", "riku", "kou", "hana", "hiro", "an")]
 strip("packs.webp", packs, (max(p.width for p in packs), max(p.height for p in packs)))
 icons = ["food_onigiri", "food_curry", "food_banana", "drink_milk", "icon_run", "icon_pass", "icon_shoot", "icon_dribble", "item_trophy", "prop_note", "prop_whistle", "icon_know"]
 ims = [small(prop(n), 0.5) for n in icons]

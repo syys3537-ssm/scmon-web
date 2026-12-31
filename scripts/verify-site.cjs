@@ -5,6 +5,7 @@
 //   練習で選んだとおりのタイプに進化する / 挑戦状 / JS なし・動きを減らす設定で 全部読める / canonical・hreflang・OGP（画像が実在）
 //   効果の文字が 看板の裏に入らない / 立ち止まった主人公が 裏返し（背番号が 鏡文字）にならない /
 //   主人公が 看板の裏に入らない（場面の間で止めても）・止まる所で 絵が 看板の文に かぶらない /
+//   PK で 押した所へ飛ぶ・冒頭の文とボタンの左が そろう・図鑑の 4 人のエースの背が そろう /
 //   拾う物・季節の飾りが 看板や ボタンに 隠れない /
 //   「下へスクロール」の案内が いつも見える・何にも重ならない /
 //   素材にボールの描き込みが残っていない・ボールの比が 1 つ・地面に場面と合わない線が無い・ロゴのふちが切れていない
@@ -33,6 +34,11 @@ const note = (m) => { problems.push(m); console.log('NG ' + m); };
   const at = (page, u) => page.evaluate((v) => { const l = document.querySelector('.level'); scrollTo({ top: ((l.offsetHeight - innerHeight) * v) / 7, behavior: 'instant' }); }, u);
   const settled = (page, i) => page.waitForFunction((n) => { const s = document.querySelectorAll('.stop')[n]; return document.body.dataset.stop === String(n) && /^translate3d\(-?0(\.0)?px/.test(s.style.transform); }, i, { timeout: 15000 }).then(() => page.waitForTimeout(250)); // 止まりきる前に押すと、Playwright の再試行がページをスクロールさせる
   const touch = (w, h) => ({ viewport: { width: w, height: h }, isMobile: w < 700, hasTouch: w < 700 });
+
+  /** PK: ゴールの中の（左から x・下から y の割合）を 押す */
+  const ready = (page) => page.waitForFunction(() => !document.querySelector('[data-aim]').disabled, null, { timeout: 15000 });
+  const goal = (page, x, y) => page.evaluate(([x, y]) => { const f = document.querySelector('.pk__field'), b = f.getBoundingClientRect(), [l, t, w, h] = f.dataset.goal.split(' ').map(Number); return [b.left + l + w * x, b.top + t + h * (1 - y)]; }, [x, y]);
+  const kick = async (page, x, y = 0.5) => { await ready(page); await page.mouse.click(...(await goal(page, x, y))); };
 
   const layout = (lang, w, h) => async () => {
     const tag = `${lang} ${w}x${h}`;
@@ -85,9 +91,8 @@ const note = (m) => { problems.push(m); console.log('NG ' + m); };
     await at(page, 6); await page.waitForSelector('[data-evo="2"].on', { timeout: 15000 });
     const got = await page.getAttribute('[data-evo="2"]', 'data-type');
     if (got !== type) note(`${tag}: ${got} に進化した`);
-    const covered = await page.evaluate(() => { document.querySelector('#pk').scrollIntoView({ behavior: 'instant' }); return new Promise((r) => setTimeout(() => r([...document.querySelectorAll('[data-aim]')].filter((b) => { const q = b.getBoundingClientRect(); return [0.2, 0.5, 0.8].some((k) => !b.contains(document.elementFromPoint(q.left + q.width * k, q.top + q.height / 2))); }).length), 500)); });
-    if (covered) note(`${tag}: PK のボタンが隠れている`);
-    for (let i = 0; i < 5; i++) { await page.waitForFunction(() => !document.querySelector('[data-aim]').disabled, null, { timeout: 15000 }); await page.click(`[data-aim="${i % 3}"]`); }
+    await page.evaluate(() => { document.querySelector('#pk').scrollIntoView({ behavior: 'instant' }); return new Promise((r) => setTimeout(r, 500)); });
+    for (let i = 0; i < 5; i++) await kick(page, [0.15, 0.5, 0.85][i % 3]);
     await page.waitForFunction(() => !document.querySelector('.pk__over').hidden, null, { timeout: 15000 });
     const pk = await page.evaluate(() => document.querySelectorAll('[data-shot=in]').length);
     await page.click('[data-to-card]');
@@ -152,7 +157,8 @@ const note = (m) => { problems.push(m); console.log('NG ' + m); };
     if (r.over > 0) note(`${tag}: 横に ${r.over}px はみ出している`);
     if (r.hidden.length) note(`${tag}: 見えない ${r.hidden.join(' / ')}`);
     if (js) {
-      for (const a of [0, 1, 2, 0, 1]) { await page.waitForFunction(() => !document.querySelector('[data-aim]').disabled, null, { timeout: 5000 }); await page.click(`[data-aim="${a}"]`); }
+      await page.evaluate(() => document.querySelector('#pk').scrollIntoView({ behavior: 'instant' })); await page.waitForTimeout(300);
+      for (const x of [0.15, 0.5, 0.85, 0.15, 0.5]) await kick(page, x);
       await page.waitForFunction(() => !document.querySelector('.pk__over').hidden, null, { timeout: 5000 });
       await page.waitForFunction(() => document.querySelector('[data-card]').hasAttribute('aria-label'), null, { timeout: 5000 });
       await page.click('[data-again]');
@@ -206,9 +212,12 @@ const note = (m) => { problems.push(m); console.log('NG ' + m); };
       }
       const logo = await pixels('logo'), a = (x, y) => logo.data[(y * logo.width + x) * 4 + 3] > 40;
       const row = (y) => { let n = 0; for (let x = 0; x < logo.width; x++) n += a(x, y); return n / logo.width; }, col = (x) => { let n = 0; for (let y = 0; y < logo.height; y++) n += a(x, y); return n / logo.height; };
-      return { score, lines, logo: [row(0), row(logo.height - 1), col(0), col(logo.width - 1)], tag: document.querySelector('.hero__logo').getAttribute('height') - logo.height };
+      // 並べて見せる立ち姿の 背（原画の背は 形態ごとに違うので、そろえ忘れると 1 人だけ小さくなる）
+      const tall = async (name, n) => { const im = await pixels(name), w = im.width / n; return Array.from({ length: n }, (_, i) => { for (let y = 0; y < im.height; y++) for (let x = Math.ceil(i * w); x < Math.floor((i + 1) * w); x++) if (im.data[(y * im.width + x) * 4 + 3] > 60) return im.height - y; return 0; }); };
+      return { forms: await tall('forms', 14), packs: await tall('packs', 8), score, lines, logo: [row(0), row(logo.height - 1), col(0), col(logo.width - 1)], tag: document.querySelector('.hero__logo').getAttribute('height') - logo.height };
     }, { atlas: JSON.parse(read('src/lib/atlas.json')), ball: Number(ratio[0]), base });
     if (process.env.SHOW) console.log(JSON.stringify(r));
+    for (const [who, a] of [['男の子のエース', r.forms.slice(3, 7)], ['女の子のエース', r.forms.slice(10, 14)], ['仲間', r.packs]]) if (Math.min(...a) < Math.max(...a) * 0.96) note(`素材: ${who}の 背が そろっていない ${a}`);
     const seen = Object.entries(r.score).map(([k, v]) => [k, / dribble | \w+_dribble /.test(k), v > 0.94]);
     const left = seen.filter(([k, has, ball]) => !has && ball && !/coneDribble/.test(k)).map(([k]) => k);
     if (left.length) note(`素材: ボールが描き込まれたまま ${left.join(' / ')}`);
@@ -273,8 +282,8 @@ const note = (m) => { problems.push(m); console.log('NG ' + m); };
   };
 
   // 主人公は いつも 看板の手前（場面の間で 止めても 顔が 板に隠れない）。止まる所では、手前の絵が 看板の文やボタンに かぶらない
-  const depth = (lang, w, h) => async () => {
-    const tag = `前後 ${lang} ${w}x${h}`, ctx = await browser.newContext({ viewport: { width: w, height: h }, isMobile: w < 700, hasTouch: w < 700 }), page = await ctx.newPage();
+  const depth = (lang, w, h, q = '') => async () => { // q = 挑戦状つき（冒頭だけ見る）
+    const tag = `前後 ${lang} ${w}x${h}${q}`, ctx = await browser.newContext({ viewport: { width: w, height: h }, isMobile: w < 700, hasTouch: w < 700 }), page = await ctx.newPage();
     await page.addInitScript(() => {
       const real = CanvasRenderingContext2D.prototype.drawImage;
       CanvasRenderingContext2D.prototype.drawImage = function (img, ...a) {
@@ -285,10 +294,10 @@ const note = (m) => { problems.push(m); console.log('NG ' + m); };
         return real.call(this, img, ...a);
       };
     });
-    await page.goto(base + (lang === 'en' ? 'en/' : ''), { waitUntil: 'load' });
+    await page.goto(base + (lang === 'en' ? 'en/' : '') + q, { waitUntil: 'load' });
     await page.waitForTimeout(600);
     let met = 0;
-    for (let u = 0; u <= 7; u = +(u + 0.125).toFixed(3)) {
+    for (let u = 0; u <= (q ? 0 : 7); u = +(u + 0.125).toFixed(3)) {
       if (u && u < 0.5) continue;
       if (w < 820 ? u % 0.5 : u % 1 && (u % 1 < 0.3 || u % 1 > 0.7)) continue; // 看板が 主人公の所を 通るのは 間だけ
       await at(page, u); await page.waitForTimeout(u % 1 ? 420 : u % 3 ? 900 : 2600);
@@ -301,7 +310,7 @@ const note = (m) => { problems.push(m); console.log('NG ' + m); };
           const t = document.elementFromPoint(x, y + h * k); if (t !== cv) out.hid.push(`${k}: ${t?.className || t?.tagName}`);
         }
         cv.style.pointerEvents = '';
-        if (rest !== null) for (const el of document.querySelectorAll('.stop')[rest].querySelectorAll('.sign :is(h2, p, button, li, dd, a), .evo :is(h2, p), .hero :is(h1 span, .hero__lead span, .hero__tap, .sex, a)')) {
+        if (rest !== null) for (const el of document.querySelectorAll('.stop')[rest].querySelectorAll('.sign :is(h2, p, button, li, dd, a), .evo :is(h2, p), .hero :is(h1 span, .hero__lead span, .hero__tap, .sex, a, [data-rival-text])')) {
           const text = document.createRange(); text.selectNodeContents(el);
           const b = (el.matches('a, button, .sex') ? el : text).getBoundingClientRect(), z = cv.width / cv.clientWidth;
           if (!b.width || b.right < 1 || b.left > innerWidth - 1 || getComputedStyle(el).visibility === 'hidden') continue;
@@ -359,11 +368,11 @@ const note = (m) => { problems.push(m); console.log('NG ' + m); };
         if (name) {
           const m = this.getTransform(), k = this.canvas.clientWidth / this.canvas.width, l = (m.a * a[4] + m.e) * k, t = (m.d * a[5] + m.f) * k, e = l + m.a * a[6] * k, b = t + m.d * a[7] * k;
           if (e > 0 && l < innerWidth) window.__seen.add(name);
-          for (const el of document.querySelectorAll('.sign, .hero .btn, .hero .sex, .cue')) {
+          queueMicrotask(() => { for (const el of document.querySelectorAll('.sign, .hero .btn, .hero .sex, .cue')) { // 看板が 同じコマの位置へ 動いてから くらべる
             const q = el.getBoundingClientRect(); if (!q.width || getComputedStyle(el).visibility === 'hidden' || q.right < 0 || q.left > innerWidth) continue;
             const x = Math.min(e, q.right) - Math.max(l, q.left), y = Math.min(b, q.bottom) - Math.max(t, q.top);
             if (x > (e - l) * 0.08 && y > (b - t) * 0.08) window.__met[`${name} と ${el.className || el.textContent.slice(0, 8)}`] ??= document.body.dataset.stop;
-          }
+          } });
         }
         return real.call(this, img, ...a);
       };
@@ -373,6 +382,56 @@ const note = (m) => { problems.push(m); console.log('NG ' + m); };
     if (r.seen.length < 7) note(`${tag}: 拾う物が 出ていない（${r.seen}）`);
     for (const [k, v] of r.met) note(`${tag}: ${k} が 重なる（場面 ${v}）`);
     await ctx.close();
+  };
+
+  // PK: 押した所へ 飛ぶ・左 中 右の 3 等分で 決まる・ゴールの外では けらない・キーボードでも けれる
+  const aim = (w, h) => async () => {
+    const tag = `PK ${w}x${h}`, { ctx, page } = await open(tag, base, touch(w, h));
+    await page.evaluate(() => {
+      const real = CanvasRenderingContext2D.prototype.drawImage; window.__ball = [];
+      CanvasRenderingContext2D.prototype.drawImage = function (img, ...a) { if (/\/fx\./.test(img.src ?? '') && this.canvas.closest('.pk')) { const m = this.getTransform(), z = this.canvas.clientWidth / this.canvas.width; window.__ball.push([a[0], a[1], m.e * z, m.f * z]); } return real.call(this, img, ...a); };
+      document.querySelector('#pk').scrollIntoView({ behavior: 'instant' });
+    });
+    await page.waitForTimeout(800);
+    const atlas = JSON.parse(fs.readFileSync(path.join(__dirname, '../src/lib/atlas.json'), 'utf8')), hit = (atlas.fx.clips ?? atlas.fx).impact.f.map((f) => `${f[0]},${f[1]}`);
+    const [ox, oy] = await goal(page, 0.5, -1.2); await page.mouse.click(ox, oy); await page.waitForTimeout(150);
+    if (await page.evaluate(() => document.querySelector('[data-aim]').disabled)) note(`${tag}: ゴールの外で けった`);
+    const tries = [[0.1, 0.8, 0], [0.31, 0.3, 1], [0.36, 0.6, 1], [0.9, 0.2, 0]];
+    for (let i = 0; i < tries.length; i++) {
+      const [x, y, dive] = tries[i]; await ready(page);
+      await page.evaluate((d) => { window.__ball.length = 0; window.__real ??= Math.random; let n = 0; Math.random = () => (n++ ? window.__real() : (d + 0.5) / 3); }, dive);
+      await kick(page, x, y);
+      await page.waitForFunction((n) => document.querySelectorAll('[data-shot]')[n].dataset.shot, i, { timeout: 5000 }); await page.waitForTimeout(100);
+      const [tx, ty] = await goal(page, x, y);
+      const r = await page.evaluate((hit) => ({ on: window.__ball.filter((b) => hit.includes(`${b[0]},${b[1]}`)).pop(), top: document.querySelector('.pk__field').getBoundingClientRect().top }), hit);
+      const res = await page.evaluate((n) => document.querySelectorAll('[data-shot]')[n].dataset.shot, i), want = (x < 1 / 3 ? 0 : x > 2 / 3 ? 2 : 1) === dive ? 'out' : 'in';
+      if (res !== want) note(`${tag}: ${i + 1} 本目が ${res}（${want} のはず）`);
+      if (!r.on || Math.hypot(r.on[2] - tx, r.on[3] + r.top - ty) > 14) note(`${tag}: ${i + 1} 本目が 押した所へ 飛ばない（${r.on?.slice(2).map(Math.round)} / ${Math.round(tx)},${Math.round(ty - r.top)}）`); // 14 = 決まったときの 画面のゆれ
+    }
+    await ready(page); await page.keyboard.press('Tab'); await page.evaluate(() => document.querySelector('[data-aim="2"]').focus());
+    if (w > 700 && (await page.evaluate(() => getComputedStyle(document.querySelector('.pk__aims')).opacity)) !== '1') note(`${tag}: キーボードで 来ても ボタンが 出ない`);
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => !document.querySelector('.pk__over').hidden, null, { timeout: 8000 }).catch(() => note(`${tag}: キーボードで けれない`));
+    await ctx.close();
+  };
+
+  // 冒頭（PC）: 文とボタンの 左がそろう・吹き出しが 主人公の頭の上・何も重ならない（挑戦状が 出ているときも）
+  const column = (lang, w, h) => async () => {
+    for (const q of ['', '?vs=girl-power-4']) {
+      const tag = `冒頭 ${lang} ${w}x${h}${q}`, { ctx, page } = await open(tag, base + (lang === 'en' ? 'en/' : '') + q, touch(w, h));
+      await page.waitForTimeout(700);
+      const bad = await page.evaluate(() => {
+        const out = [], b = (s) => document.querySelector(s).getBoundingClientRect(), left = ['.hero h1 span', '.hero__lead span', '.hero .sex'].map(b).filter((r) => r.width).map((r) => Math.round(r.left));
+        if (Math.max(...left) - Math.min(...left) > 5) out.push(`左が そろわない ${left}`);
+        const names = ['.hud', '.hero__logo', '.hero h1 span:last-child', '.hero__lead span:last-child', '.hero .sex', '.hero__row .btn', '.hero__tap', '.cue', ...(document.querySelector('[data-rival]').hidden ? [] : ['[data-rival]'])];
+        for (let i = 0; i < names.length; i++) { const p = b(names[i]); if (p.bottom > innerHeight || p.right > innerWidth) out.push(`${names[i]} が はみ出す`); for (let j = 0; j < i; j++) { const c = b(names[j]); if (Math.min(p.right, c.right) - Math.max(p.left, c.left) > 1 && Math.min(p.bottom, c.bottom) - Math.max(p.top, c.top) > 1) out.push(`${names[j]} と ${names[i]} が 重なる`); } }
+        const t = b('.hero__tap'); if (Math.abs(t.left + t.width / 2 - innerWidth * 0.72) > 3) out.push('吹き出しが 主人公から ずれている');
+        return out;
+      });
+      if (bad.length) note(`${tag}: ${bad.join(' / ')}`);
+      if (process.env.SHOW) await page.screenshot({ path: `${process.env.SHOW}/column-${w}${q ? '-vs' : ''}.png` });
+      await ctx.close();
+    }
   };
 
   const jobs = [
@@ -388,6 +447,8 @@ const note = (m) => { problems.push(m); console.log('NG ' + m); };
     layout('ja', 900, 640), layout('en', 820, 1180),
     cue('ja', 390, 664), cue('en', 320, 568), cue('en', 375, 553), cue('ja', 393, 852), cue('ja', 1243, 752), cue('en', 900, 640), cue('ja', 1920, 1080),
     things('ja', 1243, 752), things('ja', 1920, 1080), things('en', 1024, 700), things('ja', 900, 640), things('ja', 390, 664), things('en', 320, 568), things('en', 375, 553), things('ja', 393, 852),
+    aim(1243, 752), aim(390, 664), column('ja', 1243, 752), column('ja', 900, 640), column('en', 1024, 700), column('ja', 1920, 1080),
+    ...[['ja', 390, 664], ['en', 390, 664], ['ja', 375, 553], ['en', 320, 568], ['ja', 393, 852]].map((a) => depth(...a, '?vs=girl-technique-4')),
   ];
   const only = process.env.ONLY ? new Set(process.env.ONLY.split(',').map(Number)) : null;
   const queue = jobs.map((f, i) => [f, i]).filter(([, i]) => !only || only.has(i));

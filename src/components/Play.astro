@@ -14,6 +14,8 @@ const t = COPY[lang];
   </div>
   <p class="pk__word dot" aria-hidden="true"></p>
   <p class="vh" data-pk-line aria-live="polite"></p>
+  <p class="pk__hint dot" aria-hidden="true"><span class="by-tap">{t.pk.tap}</span><span class="by-click">{t.pk.click}</span></p>
+  {/* キーボードと 読み上げ用。ふだんは 見えず、キーボードで 来たときだけ 出る */}
   <div class="pk__aims" role="group" aria-label={t.pk.aria}>
     <button type="button" class="btn btn--big" data-aim="0"><span aria-hidden="true">←</span>{t.pk.left}</button>
     <button type="button" class="btn btn--big" data-aim="1"><span aria-hidden="true">↑</span>{t.pk.center}</button>

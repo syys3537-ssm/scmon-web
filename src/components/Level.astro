@@ -23,7 +23,7 @@ const icon = { food: [0, 1, 2, 3], train: [4, 5, 6] };
         <ul class="hero__forms static-only" aria-hidden="true">{[3, 4, 5, 6].map((i) => <li><Strip set="form" i={i} /></li>)}</ul>
       </div>
       <div class="hero__foot">
-        <p class="hero__tap out2 play-only">{t.hero.tap}</p>
+        <p class="hero__tap out2 play-only"><span class="by-tap">{t.hero.tap}</span><span class="by-click">{t.hero.click}</span></p>
         <div class="hero__row">
           <fieldset class="sex needs-js">
             <legend class="vh">{t.hero.pick}</legend>

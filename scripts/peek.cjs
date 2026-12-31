@@ -22,7 +22,7 @@ const { launchHeadless } = require('./headless-browser.cjs');
     if (k === 'click') await page.click(v, { timeout: 4000 });
     if (k === 'wait') await page.waitForTimeout(Number(v));
     if (k === 'until') await page.waitForFunction(v, null, { timeout: 25000 });
-    if (k === 'pk') { for (const a of v) { await page.waitForFunction(() => !document.querySelector('[data-aim]').disabled, null, { timeout: 15000 }); await page.click(`[data-aim="${a}"]`); } }
+    if (k === 'pk') { for (const a of v) { await page.waitForFunction(() => !document.querySelector('[data-aim]').disabled, null, { timeout: 15000 }); await page.evaluate((n) => document.querySelector(`[data-aim="${n}"]`).click(), a); } }
     if (k === 'eval') console.log(await page.evaluate(v));
     if (k === 'shot') { await page.screenshot({ path: `${out}/${v}.png` }); }
   }

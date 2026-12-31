@@ -56,7 +56,7 @@ export function startStage(root: HTMLElement): { goto: (u: number) => void; rest
     measure();
     setGround();
   }
-  let room = { top: 0, foot: 0 }; // 冒頭の 文の下のふちと ボタンの上のふち
+  let room = { top: 0, foot: 0, right: 0 }; // 冒頭の 文の下のふち・ボタンの上のふち・文とボタンの右のふち
   /** 足元の高さ。携帯の冒頭は 文と ボタンの間（測って決める）、走り出したら 看板の下に選手が見える所まで下げる */
   function setGround(): void {
     if (wide) { ground = Hs * 0.85; return; }
@@ -66,7 +66,8 @@ export function startStage(root: HTMLElement): { goto: (u: number) => void; rest
   const heroGround = (): number => Math.min(room.foot - 8 - Hs * 0.016, Math.max(Hs * 0.8, room.top + Hs * 0.27));
   function measure(): void {
     const [a, b] = ['.hero__top', '.hero__foot'].map((q) => $(q, root));
-    room = { top: a.offsetTop + a.offsetHeight, foot: b.offsetTop };
+    const right = Math.max(...[...root.querySelectorAll<HTMLElement>('.hero h1 span, .hero__lead span, .hero__row .btn')].map((el) => el.offsetLeft + el.offsetWidth));
+    room = { top: a.offsetTop + a.offsetHeight, foot: b.offsetTop, right };
     signs = stops.map((el) => ({ x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight }));
     const s0 = signs[0];
     logoBox = { x: s0.x + logoEl.offsetLeft, y: s0.y + logoEl.offsetTop, w: logoEl.offsetWidth, h: logoEl.offsetHeight };
@@ -347,7 +348,7 @@ export function startStage(root: HTMLElement): { goto: (u: number) => void; rest
     const n = 14, w = strip.width / n, h = strip.height;
     const size = boyH() * 0.92;
     aces.forEach((_, i) => {
-      const x = (wide ? W * (0.5 + 0.145 * i) : W * (0.13 + 0.247 * i)) - cam * gap;
+      const x = (wide ? W * (0.54 + 0.132 * i) : W * (0.13 + 0.247 * i)) - cam * gap;
       const f = forms[i]; f.x = x;
       f.hop = Math.max(0, f.hop - 0.03);
       const y = ground - boyH() * 0.16 - Math.abs(Math.sin(f.hop * Math.PI * 2)) * 24;
@@ -500,12 +501,12 @@ export function startStage(root: HTMLElement): { goto: (u: number) => void; rest
     c.fillStyle = yard.night ? '#17512f' : '#8fd43a'; c.fillRect(0, ground - boyH() * 0.4, W, H);
     if (shake > 0.4) { const x = Math.round(rnd(-shake, shake)), y = Math.round(rnd(-shake, shake)); back.translate(x, y); front.translate(x, y); }
     drawWorld();
-    if (yard.deco && cam < 1) { // PC では 下のボタンに 隠れない高さに置く
-      const size = boyH() * (wide ? 0.38 : 0.6), y = ground - boyH() * (wide ? 0.3 : 0.42);
-      drawFx(c, yard.deco, 0, (wide ? W * 0.392 : W * 1.16) - cam * gap, wide ? Math.min(y, room.foot - size * 0.74) : y, size);
-    }
     drawPosts();
     drawForms();
+    if (yard.deco && cam < 1) { // PC では 文の列と 影のエースの間に立てる
+      const size = boyH() * (wide ? 0.38 : 0.6);
+      drawFx(c, yard.deco, 0, (wide ? Math.max(W * 0.44, room.right + size * 0.56) : W * 1.16) - cam * gap, ground - boyH() * (wide ? 0.36 : 0.42), size);
+    }
     drawLogo();
     if (ball.st === 'logo') {
       const b = logoBall(), pulse = Math.max(0, Math.sin(clock * 3));

@@ -1,4 +1,5 @@
-/** PK 5 本。キーパーは 毎回 3 方向から 等しい確率で えらぶ（くせなし）。 */
+/** PK 5 本。ゴールの中の 押した所へ飛ぶ。キーパーは 毎回 3 方向から 等しい確率で えらぶ（くせなし。ボールの行き先は 見ていない）。
+ *  ゴールを 横に 3 等分し、ボールと 同じ所へ 飛べば 止められる */
 import { drawBg, drawClip, drawFx, load, ready, clamp, rnd, fxFrames, BODY, BALL } from './art';
 import { S, atlasOf, clearPk, onChange, clipIn, emit, finishGrowing, rival, t } from './state';
 import { fill } from '../lib/copy';
@@ -14,15 +15,18 @@ export function startPk(root: HTMLElement, still: boolean, onEnd: () => void): {
   const box = $('.pk__field', root), word = $('.pk__word', root), line = $('[data-pk-line]', root);
   const dots = [...root.querySelectorAll<HTMLElement>('[data-shot]')];
   const btns = [...root.querySelectorAll<HTMLButtonElement>('[data-aim]')];
-  const over = $('.pk__over', root), aims = $('.pk__aims', root);
+  const over = $('.pk__over', root), aims = $('.pk__aims', root), hint = $('.pk__hint', root);
   let W = 0, H = 0, dpr = 1, clock = 0, shake = 0;
   let log: boolean[] = [], gen = 0; // gen: やり直したら 前の回の 残りの処理を捨てる
-  let shot: { aim: number; dive: number; goal: boolean; t: number; h: number; told: boolean; hit: boolean } | null = null;
+  let mark: { x: number; h: number } | null = null; // マウスが さしている所
+  /** x = ゴールの幅に対する 横の位置（-0.5〜0.5）、h = 高さ（0〜1） */
+  let shot: { aim: number; x: number; dive: number; goal: boolean; t: number; h: number; told: boolean; hit: boolean } | null = null;
   let bits: { x: number; y: number; vx: number; vy: number; a: number; s: number; r: number }[] = [];
 
   function resize(): void {
     W = box.clientWidth; H = box.clientHeight; dpr = Math.min(2, devicePixelRatio || 1);
     cv.width = W * dpr; cv.height = H * dpr;
+    const { gw, gh, gx, gy } = geo(); box.dataset.goal = [gx - gw / 2, gy - gh, gw, gh].map(Math.round).join(' '); // 検査（verify-site.cjs）が 押す所
   }
   const geo = () => {
     const gw = Math.min(W * 0.84, H * 0.95, 760), gh = gw * 0.38, gx = W / 2, gy = H * 0.672;
@@ -44,6 +48,20 @@ export function startPk(root: HTMLElement, still: boolean, onEnd: () => void): {
       c.fillStyle = '#c9d6ec'; if (w > h) c.fillRect(x, y + h * 0.6, w, h * 0.4); else c.fillRect(x + w * 0.6, y, w * 0.4, h);
     };
     post(l - p, top - p, p, gh + p); post(l + gw, top - p, p, gh + p); post(l - p, top - p, gw + p * 2, p);
+  }
+
+  /** ねらいの印（四すみの かぎ） */
+  function aimMark(x: number, h: number, alpha = 1): void {
+    const { gw, gh, gx, gy } = geo(), r = gh * 0.13, q = Math.max(3, Math.round(gw * 0.007)), cx = gx + x * gw, cy = gy - h * gh;
+    c.globalAlpha = alpha;
+    for (const [color, o] of [['#14203c', q * 0.6], ['#ffd23f', 0]] as const) {
+      c.fillStyle = color;
+      for (const a of [-1, 1]) for (const b of [-1, 1]) {
+        c.fillRect(Math.round(cx + a * r - (a > 0 ? r * 0.6 : 0) - o), Math.round(cy + b * r - q / 2 - o), r * 0.6 + o * 2, q + o * 2);
+        c.fillRect(Math.round(cx + a * r - q / 2 - o), Math.round(cy + b * r - (b > 0 ? r * 0.6 : 0) - o), q + o * 2, r * 0.6 + o * 2);
+      }
+    }
+    c.globalAlpha = 1;
   }
 
   /** 奥のゴールに合わせた線（ゴールエリアと ペナルティマーク）。背景の原画は 横から見たコートなので 使わない。
@@ -75,11 +93,21 @@ export function startPk(root: HTMLElement, still: boolean, onEnd: () => void): {
     const k = shot ? clamp((shot.t - HIT) / FLY) : 0;
     // 相手のキーパー
     if (shot && shot.t > HIT + 0.02) {
-      const side = shot.dive - 1, d = clamp((shot.t - HIT - 0.02) / 0.3);
-      const kx = gx + side * gw * 0.31 * d;
-      if (!side) drawClip(c, 'keeper', !shot.goal && k >= 1 ? 'catch' : 'ready', clock * 5, kx, gy, ku);
-      else drawClip(c, 'keeper', 'dive', shot.t > LAND + 0.84 ? 3 : d < 0.35 ? 0 : 1 + (d > 0.8 ? 1 : 0), kx, gy - Math.sin(d * Math.PI * 0.9) * gh * 0.2, ku * 1.05, { flip: side < 0 });
+      const side = shot.dive - 1, d = clamp((shot.t - HIT - 0.02) / 0.3), fall = clamp(1 - (shot.t - LAND) * 2.6);
+      // 止めるときは 絵の手が ボールに届く所へ（手の位置は 原画で測った。低いボールは 地面に手をつく絵）
+      if (!side) {
+        const jump = shot.goal ? 0 : Math.max(0, shot.h - 0.31) * gh * d * Math.min(1, fall);
+        drawClip(c, 'keeper', !shot.goal && k >= 1 ? 'catch' : 'ready', clock * 5, gx + (shot.goal ? 0 : shot.x * gw * d), gy - jump, ku);
+      } else {
+        const low = !shot.goal && shot.h < 0.28;
+        const to = shot.goal ? side * 0.33 : shot.x - side * (low ? 0.075 : 0.14);
+        const up = shot.goal ? Math.sin(d * Math.PI * 0.9) * gh * 0.2 : low ? 0 : Math.max(0, shot.h - 0.42) * gh * Math.sin((d * Math.PI) / 2) * Math.min(1, fall);
+        drawClip(c, 'keeper', 'dive', shot.t > LAND + 0.84 || (low && d > 0.7) ? 3 : d < 0.35 ? 0 : 1 + (d > 0.8 ? 1 : 0), gx + to * gw * d, gy - up, ku * 1.05, { flip: side < 0 });
+      }
     } else drawClip(c, 'keeper', 'ready', clock * 5, gx + Math.sin(clock * 2.4) * gw * 0.02, gy, ku);
+    if (shot) { if (shot.t < LAND) aimMark(shot.x, shot.h); }
+    else if (mark && log.length < 5) aimMark(mark.x, mark.h);
+    else if (!log.length) { const n = Math.floor(clock / 1.1) % 3; aimMark([-0.36, 0.3, 0][n], [0.7, 0.35, 0.62][n], still ? 1 : clamp(3 - 3 * ((clock / 1.1) % 1))); } // はじめの 1 本の前: 押せる所を 見せる
     // 蹴る子
     const bu = bh / BODY, r = (bh * BALL) / 2;
     const run = shot ? clamp(shot.t / HIT) : 0;
@@ -91,7 +119,7 @@ export function startPk(root: HTMLElement, still: boolean, onEnd: () => void): {
     const drawBall = (): void => {
       if (!shot || shot.t < HIT) drawFx(c, 'ball', 0, bx, by - r, r * 2);
       else {
-        const tx = gx + (shot.aim - 1) * gw * 0.35, ty = gy - gh * shot.h;
+        const tx = gx + shot.x * gw, ty = gy - gh * shot.h;
         let x = bx + (tx - bx) * k, y = by - r + (ty - by + r) * k - Math.sin(k * Math.PI) * H * 0.07;
         let s = (bh + (kh - bh) * k) * BALL; // 奥では キーパーの身長に合わせる
         const after = shot.t - LAND;
@@ -130,7 +158,7 @@ export function startPk(root: HTMLElement, still: boolean, onEnd: () => void): {
     if (log.length < 5) { btns.forEach((b) => (b.disabled = false)); return; }
     const n = log.filter(Boolean).length;
     S.pk = n; S.finishedAt ||= performance.now(); // 育てた時間は ここで止まる
-    aims.hidden = true; over.hidden = false;
+    aims.hidden = hint.hidden = true; over.hidden = false;
     $('[data-pk-end]', root).textContent = t.pk.end[n];
     if (rival) $('[data-pk-vs]', root).textContent = `${fill(t.pk.vs, { n: rival.pk })}　${n > rival.pk ? t.pk.win : n === rival.pk ? t.pk.draw : t.pk.lose}`;
     line.textContent = t.pk.end[n];
@@ -138,22 +166,42 @@ export function startPk(root: HTMLElement, still: boolean, onEnd: () => void): {
     emit(); onEnd();
   }
 
-  btns.forEach((b, aim) => b.addEventListener('click', () => {
+  function kick(x: number, h: number): void {
     if (shot || log.length >= 5) return;
     if (!S.type) finishGrowing();
     btns.forEach((x) => (x.disabled = true));
-    const dive = Math.floor(Math.random() * 3);
-    shot = { aim, dive, goal: aim !== dive, t: 0, h: rnd(0.3, 0.78), told: false, hit: false };
-    if (dive === 1 && aim === 1) shot.h = 0.42;
+    const aim = x < -1 / 6 ? 0 : x > 1 / 6 ? 2 : 1, dive = Math.floor(Math.random() * 3);
+    shot = { aim, x, dive, goal: aim !== dive, t: 0, h, told: false, hit: false };
+    if (dive === 1 && aim === 1) shot.h = Math.max(h, 0.31); // 胸の前で つかむ絵なので それより低くは しない
     se('whistle');
     if (!raf) { se('kick'); shot.t = 1.3; shot.told = true; tell(shot.goal); draw(); const g = gen; setTimeout(() => { if (g === gen) next(); }, 700); }
-  }));
+  }
+  btns.forEach((b, aim) => b.addEventListener('click', () => kick((aim - 1) * 0.35, rnd(0.3, 0.78))));
+  /** 画面の点 → ゴールの中の点（ボールが 枠に かからない所まで）。ゴールから 離れていたら null */
+  function point(e: MouseEvent): { x: number; h: number } | null {
+    const r = box.getBoundingClientRect(), { gw, gh, gx, gy } = geo(), x = (e.clientX - r.left - gx) / gw, h = (gy - (e.clientY - r.top)) / gh, slack = 36;
+    if (Math.abs(x) > 0.5 + slack / gw || h > 1 + slack / gh || h < -slack / gh) return null;
+    return { x: clamp(x, -0.455, 0.455), h: clamp(h, 0.11, 0.88) };
+  }
+  root.addEventListener('click', (e) => {
+    if ((e.target as Element).closest('button, a, .pk__over') || log.length >= 5 || shot) return;
+    const p = point(e);
+    if (p) kick(p.x, p.h);
+    else { hint.classList.remove('hop'); void hint.offsetWidth; hint.classList.add('hop'); } // ゴールの外: 案内を はねさせる
+  });
+  root.addEventListener('pointermove', (e) => {
+    if (e.pointerType !== 'mouse') return;
+    mark = log.length < 5 && !(e.target as Element).closest('button, .pk__over') ? point(e) : null;
+    root.style.cursor = mark ? 'crosshair' : '';
+    if (!raf && visible && !shot) draw();
+  });
+  root.addEventListener('pointerleave', () => { mark = null; });
 
   function reset(): void {
     gen++;
     log = []; shot = null; bits = [];
     dots.forEach((d) => (d.dataset.shot = ''));
-    aims.hidden = false; over.hidden = true; word.className = 'pk__word dot'; word.textContent = '';
+    aims.hidden = hint.hidden = false; over.hidden = true; word.className = 'pk__word dot'; word.textContent = '';
     btns.forEach((b) => (b.disabled = false));
     if (!raf) draw();
   }

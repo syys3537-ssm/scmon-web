@@ -14,7 +14,7 @@ export interface Copy {
   lang: { label: string; href: string; code: Lang };
   store: { main: string; short: string; note: string };
   hud: { lv: string; speed: string; technique: string; power: string; soundOn: string; soundOff: string; skipLevel: string; scroll: string; aria: string };
-  hero: { h1: string[]; lead: string; who: string; pick: string; boy: string; girl: string; tap: string; forms: string; challenge: string; challengeGo: string };
+  hero: { h1: string[]; lead: string; who: string; pick: string; boy: string; girl: string; tap: string; click: string; forms: string; challenge: string; challengeGo: string };
   meal: { tag: string; h: string; p: string; foods: [string, string, string, string]; yum: string; app: string };
   train: { tag: string; h: string; p: string; menus: T3<string>; left: string; done: string; app: string };
   evo1: { tag: string; h: string; attacker: string; allround: string; p: string };
@@ -22,7 +22,7 @@ export interface Copy {
   team: { tag: string; h: string; p: string; call: string; called: string; app: string };
   evo2: { tag: string; h: string; because: string; p: string };
   cup: { tag: string; h: string; p: string; leagues: string[]; go: string };
-  pk: { h: string; p: string; left: string; center: string; right: string; goal: string; saved: string; shot: string; end: string[]; again: string; next: string; vs: string; win: string; draw: string; lose: string; aria: string };
+  pk: { h: string; p: string; left: string; center: string; right: string; tap: string; click: string; goal: string; saved: string; shot: string; end: string[]; again: string; next: string; vs: string; win: string; draw: string; lose: string; aria: string };
   card: { h: string; p: string; name: string; post: string; save: string; again: string; saved: string; hold: string; failed: string; stay: string; note: string; aria: string };
   types: Record<AceType, { name: string; short: string; noun: string; line: string }>;
   names: Record<Sex, string>;
@@ -35,7 +35,7 @@ export interface Copy {
   };
   app: {
     h: string; p: string;
-    zukan: { h: string; p: string; names: string[]; tap: string };
+    zukan: { h: string; p: string; names: string[]; tap: string; click: string };
     garden: { h: string; p: string; opts: string[]; aria: string };
     match: { h: string; p: string; alt: string };
     cup: { h: string; p: string; alt: string };
@@ -64,7 +64,7 @@ export const COPY: Record<Lang, Copy> = {
       lead: '育て方で、4タイプに進化。',
       who: 'あなたは、だれになる？',
       pick: '主人公', boy: '男の子', girl: '女の子',
-      tap: 'タップした所へ、シュート',
+      tap: 'タップした所へ、シュート', click: 'クリックした所へ、シュート',
       forms: 'まだ姿の見えない、4人のエース',
       challenge: '挑戦状：{type}・PK {pk}/5',
       challengeGo: 'すぐPKで勝負',
@@ -101,7 +101,7 @@ export const COPY: Record<Lang, Copy> = {
     },
     pk: {
       h: 'PK、5本勝負。', p: 'キーパーがどこへ飛ぶかは、だれにも分かりません。',
-      left: '左', center: 'まん中', right: '右', goal: 'ゴール！', saved: 'ナイスセーブ！', shot: '{n}本目',
+      left: '左', center: 'まん中', right: '右', tap: 'ゴールをタップして、シュート', click: 'ゴールをクリックして、シュート', goal: 'ゴール！', saved: 'ナイスセーブ！', shot: '{n}本目',
       end: ['ぜんぶ止められた。相手のキーパーがすごかった！', '1本決めた。その1本が、うれしい。', '2本決めた。いい勝負！', '3本決めた。ナイスシュート！', '4本も決めた。大活躍！', '5本ぜんぶ決めた！！'],
       again: 'もう一度蹴る', next: '選手カードを見る', vs: '相手の選手は {n}/5',
       win: 'あなたの勝ち！', draw: '引き分け。どっちもすごい！', lose: '相手の勝ち。いい勝負だった！',
@@ -133,7 +133,7 @@ export const COPY: Record<Lang, Copy> = {
       zukan: {
         h: '姿は、ぜんぶで14。', p: 'ちびっこからジュニア、エースへ。男の子と女の子で7つずつ。どの姿が上、ということはありません。',
         names: ['ちびっこ', 'ジュニア（アタッカー）', 'ジュニア（オールラウンド）', 'エース・スピードタイプ', 'エース・テクニックタイプ', 'エース・パワータイプ', 'エース・バランスタイプ'],
-        tap: 'タップで見える',
+        tap: 'タップで見える', click: 'クリックで見える',
       },
       garden: { h: '庭には、天気と季節がある。', p: '朝、昼、夕方、夜。雨のち、にじ。お正月には門松も。', opts: ['朝', '夕方', '夜', '雨', '雪', 'にじ'], aria: '庭の天気を変える' },
       match: { h: '16人が、走る試合。', p: '見ながら「ドリブル」「裏へ走る」と声をかける。見るだけでもいい。', alt: 'アプリの試合の画面。ゴールが決まった場面で、ピッチを両チームの選手が走っている' },
@@ -164,10 +164,10 @@ export const COPY: Record<Lang, Copy> = {
       lead: 'How you play decides the evolution.',
       who: 'Who will you become?',
       pick: 'Your player', boy: 'Boy', girl: 'Girl',
-      tap: 'Tap anywhere to shoot there',
+      tap: 'Tap anywhere to shoot there', click: 'Click anywhere to shoot there',
       forms: 'Four aces, still in shadow',
       challenge: 'Challenge: {type}, {pk}/5 penalties',
-      challengeGo: 'Go straight to penalties',
+      challengeGo: 'Kick now',
     },
     meal: {
       tag: 'Kitchen', h: 'First, eat.', p: 'What will it be?',
@@ -201,7 +201,7 @@ export const COPY: Record<Lang, Copy> = {
     },
     pk: {
       h: 'Five penalties.', p: 'Nobody knows which way the keeper will dive.',
-      left: 'Left', center: 'Middle', right: 'Right', goal: 'GOAL!', saved: 'What a save!', shot: 'Kick {n}',
+      left: 'Left', center: 'Middle', right: 'Right', tap: 'Tap the goal to shoot', click: 'Click the goal to shoot', goal: 'GOAL!', saved: 'What a save!', shot: 'Kick {n}',
       end: ['All five saved. What a keeper!', 'One in. That one feels great.', 'Two in. Good contest!', 'Three in. Nice shooting!', 'Four in. What a show!', 'All five!!'],
       again: 'Kick again', next: 'See your player card', vs: 'The other player: {n}/5',
       win: 'You win!', draw: 'A draw. Both brilliant!', lose: 'They win. Good contest!',
@@ -233,7 +233,7 @@ export const COPY: Record<Lang, Copy> = {
       zukan: {
         h: 'Fourteen forms in all.', p: 'From kid to junior to ace, seven each for the boy and the girl. No form is better than another.',
         names: ['Kid', 'Junior (Attacker)', 'Junior (All-round)', 'Ace, Speed Type', 'Ace, Technique Type', 'Ace, Power Type', 'Ace, Balance Type'],
-        tap: 'Tap to reveal',
+        tap: 'Tap to reveal', click: 'Click to reveal',
       },
       garden: { h: 'The garden has weather and seasons.', p: 'Morning, day, evening, night. Rain, then a rainbow. New Year pines in January.', opts: ['Morning', 'Evening', 'Night', 'Rain', 'Snow', 'Rainbow'], aria: 'Change the garden weather' },
       match: { h: 'Sixteen players on the move.', p: 'Call out “Dribble” or “Run in behind” as you watch. Or just watch.', alt: 'A match in the app: a goal has just been scored and both teams are running on the pitch' },
