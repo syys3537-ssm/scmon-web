@@ -95,7 +95,31 @@ export function startStage(root: HTMLElement): { goto: (u: number) => void; rest
   const add = (p: Partial<P> & { x: number; y: number }): void => {
     if (parts.length < 140) parts.push({ vx: 0, vy: 0, g: 0, life: 0.6, age: 0, size: 40, spin: 0, rot: 0, ...p });
   };
-  const pop = (text: string, x: number, y: number, color = '#ffd23f'): void => add({ text, x, y, vy: -90, life: 1.1, size: wide ? 32 : 24, color });
+  // 看板やボタンは 絵の手前にあるので、文字と小さい絵は そこを避けて置く（携帯では 看板の下のふちが 頭の すぐ上まで来る）
+  const covers = [...root.querySelectorAll<HTMLElement>('.sign, .evo, .hero__top, .hero__foot'), ...document.querySelectorAll<HTMLElement>('.jump, .hud')];
+  function covered(): { l: number; t: number; r: number; b: number }[] {
+    const p = pin.getBoundingClientRect(), slip = wide && Math.abs(vel) > 40 ? W * 0.3 : 0; // 動いている間は 通る分も
+    return covers.filter((el) => getComputedStyle(el).visibility !== 'hidden' && !(cam > 0.55 && el.closest('.hero'))).map((el) => el.getBoundingClientRect()).filter((r) => r.width && r.height)
+      .map((r) => ({ l: r.left - p.left - slip, t: r.top - p.top, r: r.right - p.left + slip, b: r.bottom - p.top }));
+  }
+  /** 効果の文字。足元の下で 看板にも ほかの文字にも 重ならない段へ。ふさがっていれば 冒頭は 頭の上、ほかは 体の手前 */
+  function pop(text: string, color = '#ffd23f', at = boyX(), high = 1.1): void {
+    const big = text === 'LEVEL UP', size = (wide ? 32 : 24) * (big ? 1.35 : 1), life = big ? 1.6 : 1.2;
+    c.font = `${size}px "SCM Dot"`;
+    const half = c.measureText(text).width / 2 + size * 0.2, x = clamp(at, half + 6, W - half - 6), feet = ground + boyH() * 0.1 + size * 0.6;
+    const walls = covered(), hits = (y: number, l: number, t: number, r: number, b: number): boolean => l < x + half && r > x - half && t < y + size * 0.6 && b > y - size * 0.6;
+    // 頭の上は 冒頭だけ（走り出すと 次の看板が そこへ来る）
+    const open = [feet, feet + size * 1.3, feet + size * 2.6, ...(cam < 0.15 ? [ground - boyH() * high] : [])].filter((y) => y + size * 0.6 < H && y - size * 0.6 > 0 && !walls.some((w) => hits(y, w.l, w.t, w.r, w.b)));
+    const old = (y: number): P[] => parts.filter((p) => p.text && hits(y, p.x - p.size * 4, p.y - p.size * 0.6, p.x + p.size * 4, p.y + p.size * 0.6));
+    const under = open.filter((y) => y > ground), y = under.find((v) => !old(v).length) ?? under[0] ?? open[0] ?? ground - boyH() * 0.2;
+    const gone = old(y); parts = parts.filter((p) => !gone.includes(p)); // 埋まっていたら 前の文字と入れ替える
+    add({ text, x, y, vy: -6, life, size, color });
+  }
+  /** 頭の上に出す小さい絵の高さ。看板の裏に入るなら 看板の下まで下げる（rise = 上へ動く分） */
+  function overHead(x: number, size: number, rise = 0): number {
+    const y = ground - boyH() * 1.12;
+    return covered().reduce((v, w) => (w.l < x + size / 2 && w.r > x - size / 2 && w.t < v && w.b < ground ? Math.max(v, w.b + size / 2 + rise) : v), y);
+  }
   const confetti = (n = 26): void => { for (let i = 0; i < n; i++) add({ fx: 'confetti', x: rnd(0, W), y: rnd(-120, -10), vx: rnd(-40, 40), vy: rnd(180, 420), life: rnd(1.6, 2.6), size: rnd(26, 60), spin: rnd(-3, 3) }); };
   let shake = 0, flash = 0;
 
@@ -204,7 +228,7 @@ export function startStage(root: HTMLElement): { goto: (u: number) => void; rest
     shake = Math.max(shake, 7);
     const inLogo = blast(tx, ty, 1);
     if (inLogo) { S.logo++; se('hit'); } else se('get');
-    if (cam < 0.3 && inLogo === 0) forms.forEach((f, i) => { if (Math.abs(f.x - tx) < boyH() * 0.3 && ty > ground - boyH() * 1.2) { f.hop = 1; pop('？', f.x, ground - boyH() * 1.05, '#fff3d2'); void i; } });
+    if (cam < 0.3 && inLogo === 0) forms.forEach((f, i) => { if (Math.abs(f.x - tx) < boyH() * 0.3 && ty > ground - boyH() * 1.2) { f.hop = 1; pop('？', '#fff3d2', f.x, 1.05); void i; } });
     stops.forEach((el, i) => {
       if (i === 0) return;
       const r = el.getBoundingClientRect(), p = pin.getBoundingClientRect();
@@ -427,7 +451,7 @@ export function startStage(root: HTMLElement): { goto: (u: number) => void; rest
       if (x < boyX() + boyH() * 0.25) {
         it.got = true; se('get');
         add({ fx: 'sparkle', x: boyX(), y: ground - boyH() * 0.9, life: 0.4, size: boyH() * 0.4 });
-        pop('EXP', boyX(), ground - boyH() * 1.1);
+        pop('EXP');
       }
     }
     if (yard.fall && cam < 0.6 && Math.random() < 0.12) add({ fx: yard.fall, x: rnd(0, W), y: yard.fall === 'firefly' ? rnd(H * 0.3, ground) : -20, vx: rnd(-50, 10), vy: yard.fall === 'firefly' ? rnd(-20, 20) : rnd(50, 110), life: yard.fall === 'firefly' ? 2.5 : 9, size: rnd(12, 24), spin: rnd(-1, 1), loop: true });
@@ -462,7 +486,7 @@ export function startStage(root: HTMLElement): { goto: (u: number) => void; rest
     }
     drawMates(false); drawBoy(); drawMates(true);
     if (ball.st === 'free' || ball.st === 'shot') drawFx(c, 'ball', ((Math.floor(ball.rot * 1.3) % 8) + 8) % 8, ball.x, ball.y, ballR() * 2);
-    for (const p of parts) {
+    for (const p of [...parts.filter((q) => !q.text), ...parts.filter((q) => q.text)]) { // 文字は いちばん手前
       const k = p.age / p.life;
       if (p.text) { c.globalAlpha = clamp((1 - k) * 3); dotText(c, p.text, p.x, p.y, p.size, p.color!); c.globalAlpha = 1; }
       else drawFx(c, p.fx!, p.loop ? (p.age * 5) % fxFrames(p.fx!) : k * fxFrames(p.fx!), p.x, p.y, p.size, { rot: p.rot });
@@ -490,7 +514,7 @@ export function startStage(root: HTMLElement): { goto: (u: number) => void; rest
     bar.style.transform = `scaleX(${(lvf >= 30 ? 1 : lvf - lv).toFixed(3)})`;
     if (lv !== lvShown) {
       lvShown = lv; $('[data-lv]').textContent = String(lv);
-      if (lv > 1 && cam < LAST) { parts = parts.filter((p) => p.text !== 'LEVEL UP' && p.fx !== 'ring'); pop('LEVEL UP', boyX(), ground - boyH() * 1.25, '#fff3d2'); add({ fx: 'ring', x: boyX(), y: ground - 10, life: 0.5, size: boyH() * 0.9 }); }
+      if (lv > 1 && cam < LAST) { parts = parts.filter((p) => p.text !== 'LEVEL UP' && p.fx !== 'ring'); pop('LEVEL UP', '#fff3d2', boyX(), 1.25); add({ fx: 'ring', x: boyX(), y: ground - 10, life: 0.5, size: boyH() * 0.9 }); }
       hud.classList.remove('lvup'); void hud.offsetWidth; hud.classList.add('lvup');
     }
   }
@@ -514,19 +538,18 @@ export function startStage(root: HTMLElement): { goto: (u: number) => void; rest
   root.addEventListener('click', (e) => {
     const b = (e.target as Element).closest<HTMLElement>('button');
     if (!b) return;
-    const up = (): number => ground - boyH() * 1.12;
     if (b.dataset.food) {
       const n = Number(b.dataset.food);
       S.eat++; play('eat', 1.5, 6); se('eat');
       say($('[data-meal]', root), fill(t.meal.yum, { food: t.meal.foods[n] }));
-      add({ fx: ['onigiri', 'curry', 'banana', 'milk'][n], x: boyX(), y: up(), vy: 120, life: 0.35, size: boyH() * 0.36 });
-      add({ fx: 'emo_heart', x: boyX() + boyH() * 0.3, y: up(), vy: -40, life: 1, size: boyH() * 0.24 });
+      add({ fx: ['onigiri', 'curry', 'banana', 'milk'][n], x: boyX(), y: overHead(boyX(), boyH() * 0.36), vy: 120, life: 0.35, size: boyH() * 0.36 });
+      add({ fx: 'emo_heart', x: boyX() + boyH() * 0.3, y: overHead(boyX(), boyH() * 0.24, 40), vy: -40, life: 1, size: boyH() * 0.24 });
     } else if (b.dataset.train) {
       const n = Number(b.dataset.train), used = S.train.reduce((a, v) => a + v, 0);
       if (trained()) return;
       S.train[n]++; se('train');
       if (n) strike(boyX() + dir * W * 0.3, ground - boyH() * (n === 1 ? 0.7 : 1.1), ball.st === 'foot'); else play('coneDribble', 0.8, 10);
-      pop(`${[t.hud.speed, t.hud.technique, t.hud.power][n]} +1`, boyX(), up(), ['#ff8d9a', '#8af0a4', '#ffd23f'][n]);
+      pop(`${[t.hud.speed, t.hud.technique, t.hud.power][n]} +1`, ['#ff8d9a', '#8af0a4', '#ffd23f'][n]);
       const left = 4 - used;
       say($('[data-train-left]', root), left ? fill(t.train.left, { n: left }) : t.train.done);
       const count = b.querySelector('i'); if (count) count.textContent = '●'.repeat(S.train[n]);
@@ -541,10 +564,11 @@ export function startStage(root: HTMLElement): { goto: (u: number) => void; rest
       $('.answer', root).classList.add('on');
       measure();
       if (n === 1) strike(W * 0.96, ground - boyH() * 0.4, ball.st === 'foot');
-      else { dash = 1; se(n ? 'hit' : 'get'); if (n === 2) { shake = 8; add({ fx: 'emo_exclaim', x: rivalX, y: up(), life: 0.9, size: boyH() * 0.2 }); } }
+      else { dash = 1; se(n ? 'hit' : 'get'); if (n === 2) { shake = 8; add({ fx: 'emo_exclaim', x: rivalX, y: overHead(rivalX, boyH() * 0.2), life: 0.9, size: boyH() * 0.2 }); } }
     } else if (b.dataset.call !== undefined) {
       cheer = 1.4; se('train'); say(b, t.team.called);
-      for (let i = 0; i < 5; i++) add({ fx: 'emo_heart', x: boyX() + rnd(-0.3, 0.3) * W, y: up() + rnd(-20, 30), vy: -60, life: 1.1, size: boyH() * 0.2 });
+      const y = overHead(boyX(), boyH() * 0.2, 66);
+      for (let i = 0; i < 5; i++) add({ fx: 'emo_heart', x: boyX() + rnd(-0.3, 0.3) * W, y: y + rnd(0, 40), vy: -60, life: 1.1, size: boyH() * 0.2 });
       setTimeout(() => (b.textContent = t.team.call), 1500);
     } else if (b.dataset.goto) document.getElementById(b.dataset.goto)?.scrollIntoView({ behavior: 'smooth' });
     else return;
@@ -552,7 +576,7 @@ export function startStage(root: HTMLElement): { goto: (u: number) => void; rest
   });
   root.querySelectorAll<HTMLInputElement>('input[name=sex]').forEach((r) => r.addEventListener('change', () => {
     S.sex = r.value === 'girl' ? 'girl' : 'boy';
-    preload(); emit(); pop('♪', boyX(), ground - boyH() * 1.1);
+    preload(); emit(); pop('♪');
   }));
 
   // ── 読み込み: 最初に要るもの → 近づいたもの

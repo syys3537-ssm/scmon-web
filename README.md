@@ -29,6 +29,8 @@ iOS アプリ「サカモン SCMON」（リポジトリ `../SCMON`）の紹介�
 
 ## コマンド
 
+Node 22.23.4 以上が要る（Astro 7。公開の GitHub Actions は 24）。
+
 ```bash
 npm install
 npm run dev          # http://localhost:4321/scmon-web/

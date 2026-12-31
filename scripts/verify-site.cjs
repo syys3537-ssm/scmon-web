@@ -3,6 +3,7 @@
 // 見るもの: 横にはみ出さない（7 幅）/ 404・JS のエラー・外部へのリクエストが 0 / 押せる所は 44px 以上 / 書体が読める /
 //   看板のボタンが上の表示や画面の下に隠れない / 通しで遊べる（練習 → 進化 → PK 5 本 → カード → 共有の URL）/
 //   練習で選んだとおりのタイプに進化する / 挑戦状 / JS なし・動きを減らす設定で 全部読める / canonical・hreflang・OGP（画像が実在）
+//   効果の文字が 看板の裏に入らない /
 //   素材にボールの描き込みが残っていない・ボールの比が 1 つ・地面に場面と合わない線が無い・ロゴのふちが切れていない
 // 3 つずつ並べて走らせる（約 1 分）。
 const { chromium } = require(process.env.PW_PATH || 'playwright');
@@ -214,12 +215,41 @@ const note = (m) => { problems.push(m); console.log('NG ' + m); };
     await ctx.close();
   };
 
+  // 効果の文字（LEVEL UP・EXP・パワー +1）が 看板やボタンの裏に入らない。描いた場所を 1 コマずつ拾って 手前の要素と くらべる
+  const words = (w, h) => async () => {
+    const tag = `効果の文字 ${w}x${h}`, ctx = await browser.newContext({ viewport: { width: w, height: h }, isMobile: w < 700, hasTouch: w < 700 }), page = await ctx.newPage();
+    await page.addInitScript(() => {
+      const log = (window.__words = {}), real = CanvasRenderingContext2D.prototype.fillText;
+      CanvasRenderingContext2D.prototype.fillText = function (s, x, y) {
+        if (/^(LEVEL UP|EXP|.+ \+1)$/.test(s) && this.globalAlpha > 0.5 && this.canvas.closest?.('.level__pin')) {
+          const m = this.getTransform(), k = this.canvas.getBoundingClientRect(), z = k.width / this.canvas.width, cx = k.left + (m.a * x + m.e) * z, cy = k.top + (m.d * y + m.f) * z, half = this.measureText(s).width / 2, up = parseFloat(this.font) / 2;
+          const hid = [...document.querySelectorAll('.sign, .evo, .hero__top, .hero__foot, .jump, .hud')].some((el) => { if (getComputedStyle(el).visibility === 'hidden' || Number(getComputedStyle(el.closest('.stop') || el).opacity) < 0.1) return false; const r = el.getBoundingClientRect(); return Math.min(r.right, cx + half) - Math.max(r.left, cx - half) > half * 0.3 && Math.min(r.bottom, cy + up) - Math.max(r.top, cy - up) > up * 0.4; }) || cy + up > innerHeight || cx - half < 0 || cx + half > innerWidth;
+          const e = (log[s] ||= [0, 0]); e[0]++; if (hid) e[1]++;
+        }
+        return real.apply(this, arguments);
+      };
+    });
+    await page.goto(base, { waitUntil: 'load' });
+    await page.waitForTimeout(600);
+    for (let u = 0; u <= 7; u = +(u + 0.25).toFixed(2)) {
+      await at(page, u); await page.waitForTimeout(160);
+      if (u === 2) for (const i of [2, 1, 0]) { await page.waitForTimeout(500); await page.evaluate((n) => document.querySelector(`[data-train="${n}"]`).click(), i); }
+      if (u === 4) await page.waitForTimeout(900);
+    }
+    const r = await page.evaluate(() => window.__words);
+    if (process.env.SHOW) console.log(tag, JSON.stringify(r));
+    if (!r['LEVEL UP'] || !r.EXP || Object.keys(r).length < 5) note(`${tag}: 文字が出ていない ${Object.keys(r)}`);
+    for (const [s, [n, hid]] of Object.entries(r)) if (hid > n * 0.03) note(`${tag}: 「${s}」が 看板やボタンに隠れる（${n} コマ中 ${hid}）`);
+    await ctx.close();
+  };
+
   const jobs = [
     run('ja', 0, 'speed'), run('ja', 1, 'technique'), run('en', 2, 'power'), run('ja', -1, 'balance'), challenge, skip,
     layout('ja', 320, 568), layout('ja', 375, 667), layout('ja', 390, 760), layout('ja', 768, 1024), layout('ja', 1024, 700), layout('ja', 1440, 900), layout('ja', 1920, 1080),
     layout('en', 320, 568), layout('en', 390, 760), layout('en', 1280, 720), layout('en', 1280, 600),
     still('ja', false), still('en', false), still('ja', true), still('en', true), still('ja', true, 844, 390),
     head(''), head('en/'), head('c/boy-speed-0/'), head('en/c/girl-balance-5/'), art(),
+    words(390, 664), words(393, 852), words(320, 568), words(1440, 900),
   ];
   const only = process.env.ONLY ? new Set(process.env.ONLY.split(',').map(Number)) : null;
   const queue = jobs.map((f, i) => [f, i]).filter(([, i]) => !only || only.has(i));
