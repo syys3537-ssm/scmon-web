@@ -332,6 +332,12 @@ export function startStage(root: HTMLElement): { goto: (u: number) => void; rest
   const aces = ['Speed', 'Technique', 'Power', 'Balance'];
   const items = [0.42, 0.62, 1.4, 1.62, 3.42, 3.62, 4.42, 4.62, 6.5].map((u, i) => ({ u, fx: ['onigiri', 'banana', 'cleats', 'confidence', 'milk', 'confidence', 'curry', 'cleats', 'trophy'][i], got: false }));
   const MATES = ['mobGirl', 'mobBoy', 'mobGirl', 'mobBoy', 'mobGirl', 'mobBoy', 'gk'];
+  /** 拾う物の横の位置。PC は 看板が 物の高さまで 下りてくるので、看板 k の右のふちと 次の看板の 間に置く（携帯は 看板の下を 通る） */
+  function itemX(it: { u: number }): number {
+    const k = Math.floor(it.u), s = signs[k], far = it.u - k > 0.5;
+    if (!wide || !s || !stops[k].querySelector('.sign')) return boyX() + (it.u - cam) * gap;
+    return s.x + s.w + (gap - s.w) * (far ? 0.7 : 0.2) + (k - cam) * gap;
+  }
   let cheer = 0, rivalX = 0;
 
   function drawForms(): void {
@@ -467,7 +473,7 @@ export function startStage(root: HTMLElement): { goto: (u: number) => void; rest
     stepEvo(dt); stepBall(dt); stepLogo(dt);
     for (const it of items) {
       if (it.got) continue;
-      const x = boyX() + (it.u - cam) * gap;
+      const x = itemX(it);
       if (x < boyX() + boyH() * 0.25) {
         it.got = true; se('get');
         add({ fx: 'sparkle', x: boyX(), y: ground - boyH() * 0.9, life: 0.4, size: boyH() * 0.4 });
@@ -494,7 +500,10 @@ export function startStage(root: HTMLElement): { goto: (u: number) => void; rest
     c.fillStyle = yard.night ? '#17512f' : '#8fd43a'; c.fillRect(0, ground - boyH() * 0.4, W, H);
     if (shake > 0.4) { const x = Math.round(rnd(-shake, shake)), y = Math.round(rnd(-shake, shake)); back.translate(x, y); front.translate(x, y); }
     drawWorld();
-    if (yard.deco && cam < 1) drawFx(c, yard.deco, 0, (wide ? W * 0.392 : W * 1.16) - cam * gap, ground - boyH() * (wide ? 0.3 : 0.42), boyH() * (wide ? 0.38 : 0.6));
+    if (yard.deco && cam < 1) { // PC では 下のボタンに 隠れない高さに置く
+      const size = boyH() * (wide ? 0.38 : 0.6), y = ground - boyH() * (wide ? 0.3 : 0.42);
+      drawFx(c, yard.deco, 0, (wide ? W * 0.392 : W * 1.16) - cam * gap, wide ? Math.min(y, room.foot - size * 0.74) : y, size);
+    }
     drawPosts();
     drawForms();
     drawLogo();
@@ -503,7 +512,7 @@ export function startStage(root: HTMLElement): { goto: (u: number) => void; rest
       drawFx(c, 'ball', 0, b.x, b.y - pulse * 4, b.d * (1 + pulse * 0.06));
     }
     for (const it of items) if (!it.got) {
-      const x = boyX() + (it.u - cam) * gap;
+      const x = itemX(it);
       if (x > -60 && x < W + 60) drawFx(c, it.fx, 0, x, ground - boyH() * 0.5 + Math.sin(clock * 4 + it.u * 9) * 7, boyH() * 0.32);
     }
     parts.filter(far).forEach(drawPart);

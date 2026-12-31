@@ -5,6 +5,7 @@
 //   練習で選んだとおりのタイプに進化する / 挑戦状 / JS なし・動きを減らす設定で 全部読める / canonical・hreflang・OGP（画像が実在）
 //   効果の文字が 看板の裏に入らない / 立ち止まった主人公が 裏返し（背番号が 鏡文字）にならない /
 //   主人公が 看板の裏に入らない（場面の間で止めても）・止まる所で 絵が 看板の文に かぶらない /
+//   拾う物・季節の飾りが 看板や ボタンに 隠れない /
 //   「下へスクロール」の案内が いつも見える・何にも重ならない /
 //   素材にボールの描き込みが残っていない・ボールの比が 1 つ・地面に場面と合わない線が無い・ロゴのふちが切れていない
 // 3 つずつ並べて走らせる（約 2 分。ONLY=0,2,4… と ONLY=1,3,5… の 2 組に分けて 同時に走らせると 約 1 分）。
@@ -345,6 +346,35 @@ const note = (m) => { problems.push(m); console.log('NG ' + m); };
     await ctx.close();
   };
 
+  // 奥に描く物（拾う物・季節の飾り）が 看板や 冒頭のボタンに 半分 隠れない
+  const things = (lang, w, h) => async () => {
+    const tag = `拾う物 ${lang} ${w}x${h}`, { ctx, page } = await open(tag, base + (lang === 'en' ? 'en/' : ''), touch(w, h));
+    const atlas = JSON.parse(fs.readFileSync(path.join(__dirname, '../src/lib/atlas.json'), 'utf8')), clips = atlas.fx.clips ?? atlas.fx;
+    const names = ['onigiri', 'banana', 'cleats', 'confidence', 'milk', 'curry', 'trophy', 'kadomatsu', 'koinobori', 'tanabata', 'pumpkin', 'tree'];
+    await page.evaluate((rects) => {
+      window.__met = {}; window.__seen = new Set();
+      const real = CanvasRenderingContext2D.prototype.drawImage;
+      CanvasRenderingContext2D.prototype.drawImage = function (img, ...a) {
+        const name = /\/fx\./.test(img.src ?? '') && a.length === 8 && this.canvas.matches('.level__pin canvas:not(.level__front)') && rects[`${a[0]},${a[1]}`];
+        if (name) {
+          const m = this.getTransform(), k = this.canvas.clientWidth / this.canvas.width, l = (m.a * a[4] + m.e) * k, t = (m.d * a[5] + m.f) * k, e = l + m.a * a[6] * k, b = t + m.d * a[7] * k;
+          if (e > 0 && l < innerWidth) window.__seen.add(name);
+          for (const el of document.querySelectorAll('.sign, .hero .btn, .hero .sex, .cue')) {
+            const q = el.getBoundingClientRect(); if (!q.width || getComputedStyle(el).visibility === 'hidden' || q.right < 0 || q.left > innerWidth) continue;
+            const x = Math.min(e, q.right) - Math.max(l, q.left), y = Math.min(b, q.bottom) - Math.max(t, q.top);
+            if (x > (e - l) * 0.08 && y > (b - t) * 0.08) window.__met[`${name} と ${el.className || el.textContent.slice(0, 8)}`] ??= document.body.dataset.stop;
+          }
+        }
+        return real.call(this, img, ...a);
+      };
+    }, Object.fromEntries(names.map((n) => [`${clips[n].f[0][0]},${clips[n].f[0][1]}`, n])));
+    for (let u = 0; u <= 7; u = +(u + 0.125).toFixed(3)) { await at(page, u); await page.waitForTimeout(u % 1 ? 200 : 450); if (u === 4) { await page.evaluate(() => document.querySelector('[data-choice="0"]').click()); await page.waitForTimeout(400); } }
+    const r = await page.evaluate(() => ({ met: Object.entries(window.__met), seen: [...window.__seen] }));
+    if (r.seen.length < 7) note(`${tag}: 拾う物が 出ていない（${r.seen}）`);
+    for (const [k, v] of r.met) note(`${tag}: ${k} が 重なる（場面 ${v}）`);
+    await ctx.close();
+  };
+
   const jobs = [
     run('ja', 0, 'speed'), run('ja', 1, 'technique'), run('en', 2, 'power'), run('ja', -1, 'balance'), challenge, skip,
     layout('ja', 320, 568), layout('ja', 375, 667), layout('ja', 390, 760), layout('ja', 768, 1024), layout('ja', 1024, 700), layout('ja', 1440, 900), layout('ja', 1920, 1080),
@@ -357,6 +387,7 @@ const note = (m) => { problems.push(m); console.log('NG ' + m); };
     depth('ja', 390, 664), depth('en', 390, 664), depth('ja', 375, 553), depth('en', 375, 553), depth('en', 320, 568), depth('ja', 393, 852),
     layout('ja', 900, 640), layout('en', 820, 1180),
     cue('ja', 390, 664), cue('en', 320, 568), cue('en', 375, 553), cue('ja', 393, 852), cue('ja', 1243, 752), cue('en', 900, 640), cue('ja', 1920, 1080),
+    things('ja', 1243, 752), things('ja', 1920, 1080), things('en', 1024, 700), things('ja', 900, 640), things('ja', 390, 664), things('en', 320, 568), things('en', 375, 553), things('ja', 393, 852),
   ];
   const only = process.env.ONLY ? new Set(process.env.ONLY.split(',').map(Number)) : null;
   const queue = jobs.map((f, i) => [f, i]).filter(([, i]) => !only || only.has(i));
