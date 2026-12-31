@@ -1,0 +1,32 @@
+---
+import { COPY, type Lang } from '../lib/copy';
+import { COPYRIGHT, PRIVACY_URL, withBase } from '../lib/site';
+import qr from '../lib/qr.json';
+import Store from './Store.astro';
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const t = COPY[lang];
+const path = qr.map((r, y) => [...r].map((v, x) => (v === '1' ? `M${x} ${y}h1v1h-1z` : '')).join('')).join('');
+---
+<section class="none" id="none">
+  <h2 class="dot">{t.none.h}</h2>
+  <ul>{t.none.words.map((w) => <li><span class="dot">{w}</span><img src={withBase('media/ball.webp')} alt="" width="191" height="194" loading="lazy" /></li>)}</ul>
+  <p class="none__end dot">{t.none.end}</p>
+  <p>{t.none.p}</p>
+</section>
+
+<section class="end" id="end" style={`--night:url(${withBase('media/bg-yard-night.webp')})`}>
+  <canvas class="end__boy needs-js" width="600" height="600" aria-hidden="true"></canvas>
+  <div class="end__text">
+    <h2 class="dot out">{t.end.h}</h2>
+    <p class="out2">{t.end.p}</p>
+    <Store label={t.store.main} big />
+    <p class="out2 tiny">{t.store.note}</p>
+    <figure class="qr box"><svg viewBox={`0 0 ${qr.length} ${qr.length}`} role="img" aria-label="App Store QR" shape-rendering="crispEdges"><path d={path}></path></svg><figcaption>{t.end.qr}</figcaption></figure>
+  </div>
+</section>
+
+<footer class="foot">
+  <p><a href={PRIVACY_URL}>{t.foot.privacy}</a><a href={withBase(t.lang.href)} hreflang={t.lang.code} lang={t.lang.code}>{t.lang.label}</a></p>
+  <p>{t.foot.note}<br />{t.foot.fonts}<br />{COPYRIGHT}</p>
+</footer>

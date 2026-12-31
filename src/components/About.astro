@@ -1,0 +1,64 @@
+---
+/** アプリのほんとうの中身。並ぶ枠は 触れるか 本物の画面のどちらか（飾りだけの枠を作らない） */
+import { COPY, type Lang } from '../lib/copy';
+import { withBase } from '../lib/site';
+import Strip from './Strip.astro';
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const t = COPY[lang];
+const a = t.app;
+const yard = ['yard-morning', 'yard-evening', 'yard-night', 'yard-rain', 'yard-snow', 'yard-rainbow'];
+const crests = Array.from({ length: 25 }, (_, i) => i);
+---
+<section class="about" id="app">
+  <header class="about__head">
+    <h2 class="dot">{a.h}</h2>
+    <p>{a.p}</p>
+  </header>
+  <div class="grid">
+    <article class="tile tile--zukan">
+      <h3 class="dot">{a.zukan.h}</h3>
+      <p>{a.zukan.p}</p>
+      <div class="zukan">
+        {[0, 1].map((g) => (
+          <ul>{a.zukan.names.map((n, i) => (
+            <li><button type="button" class="mon" data-form={g * 7 + i} aria-label={`${g ? t.hero.girl : t.hero.boy} ${n}`}><Strip set="form" i={g * 7 + i} /></button></li>
+          ))}</ul>
+        ))}
+      </div>
+      <p class="zukan__name dot" data-zukan aria-live="polite"><span class="needs-js">{a.zukan.tap}</span></p>
+    </article>
+
+    <article class="tile tile--garden" data-weather="5">
+      {yard.map((y, i) => <img class="sky" data-sky={i} src={withBase(`media/bg-${y}.webp`)} alt="" width="1024" height="1536" loading="lazy" decoding="async" />)}
+      <span class="fall" aria-hidden="true"></span>
+      <div class="tile__text box">
+        <h3 class="dot">{a.garden.h}</h3>
+        <p>{a.garden.p}</p>
+        <div class="chips needs-js" role="group" aria-label={a.garden.aria}>{a.garden.opts.map((o, i) => <button type="button" class="chip" data-sky-to={i} aria-pressed={i === 5 ? 'true' : 'false'}>{o}</button>)}</div>
+      </div>
+    </article>
+
+    <article class="tile tile--match">
+      <div><h3 class="dot">{a.match.h}</h3><p>{a.match.p}</p></div>
+      <img class="phone" src={withBase('media/shot-match.webp')} width="660" height="1434" alt={a.match.alt} loading="lazy" decoding="async" />
+    </article>
+
+    <article class="tile tile--cup">
+      <div><h3 class="dot">{a.cup.h}</h3><p>{a.cup.p}</p></div>
+      <img class="phone" src={withBase('media/shot-bracket.webp')} width="660" height="1434" alt={a.cup.alt} loading="lazy" decoding="async" />
+      <div class="crests" aria-hidden="true">{[0, 1].map(() => <div>{crests.map((i) => <Strip set="crest" i={i} />)}</div>)}</div>
+    </article>
+
+    <article class="tile tile--note">
+      <div><h3 class="dot">{a.note.h}</h3><p>{a.note.p}</p></div>
+      <img class="phone" src={withBase('media/shot-note.webp')} width="660" height="1434" alt={a.note.alt} loading="lazy" decoding="async" />
+    </article>
+
+    <article class="tile tile--pack">
+      <h3 class="dot">{a.pack.h}</h3>
+      <p>{a.pack.p}</p>
+      <ul class="mates">{a.pack.names.map((n, i) => <li><Strip set="pack" i={i} /><b>{n}</b></li>)}</ul>
+    </article>
+  </div>
+</section>

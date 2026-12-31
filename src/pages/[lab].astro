@@ -1,0 +1,17 @@
+---
+/** OGP の画像を描くための 手元だけのページ（公開のビルドには 出ない）。scripts/make-ogp.cjs が開く */
+import Base from '../layouts/Base.astro';
+export const getStaticPaths = () => (import.meta.env.DEV ? [{ params: { lab: 'og-lab' } }] : []);
+---
+<Base lang="ja" noindex><canvas id="lab" width="1200" height="630"></canvas></Base>
+<script>
+  import { drawOg, drawSiteOg, cardAssets } from '../scripts/card';
+  import { load } from '../scripts/art';
+  const cv = document.querySelector<HTMLCanvasElement>('#lab')!;
+  const c = cv.getContext('2d')!;
+  Object.assign(window, {
+    og: async (sex: 'boy', type: 'speed', pk: number) => { await cardAssets(sex, type); drawOg(c, sex, type, pk); return cv.toDataURL('image/jpeg', 0.86); },
+    site: async (lang: 'ja') => { await Promise.all([load('boy-kid'), cardAssets('boy', 'speed'), cardAssets('girl', 'technique'), cardAssets('boy', 'balance'), cardAssets('girl', 'power')]); drawSiteOg(c, lang); return cv.toDataURL('image/jpeg', 0.9); },
+  });
+  document.documentElement.dataset.lab = 'ready';
+</script>

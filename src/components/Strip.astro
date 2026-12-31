@@ -1,0 +1,18 @@
+---
+/** 1 枚に並べた絵から 1 つを出す（prepare-assets.py の strip）。飾りなら label を渡さない。 */
+import strips from '../lib/strips.json';
+import { withBase } from '../lib/site';
+interface Props { set: 'form' | 'pack' | 'crest' | 'icon'; i: number; label?: string; class?: string }
+const { set, i, label, class: cls } = Astro.props;
+const file = { form: 'forms', pack: 'packs', crest: 'crests', icon: 'icons' }[set];
+const s = strips[set] as number[];
+const n = s[s.length - 1];
+const ratio = s.length === 3 ? s[0] / s[1] : 1;
+---
+<span
+  class:list={['strip', cls]}
+  role={label ? 'img' : undefined}
+  aria-label={label}
+  aria-hidden={label ? undefined : 'true'}
+  style={`aspect-ratio:${ratio.toFixed(4)};background-image:url(${withBase(`media/${file}.webp`)});background-size:${n * 100}% 100%;background-position:${((i / (n - 1)) * 100).toFixed(3)}% 0`}
+></span>

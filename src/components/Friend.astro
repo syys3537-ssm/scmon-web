@@ -1,0 +1,23 @@
+---
+/** 共有リンクの着地。相手の選手をすぐ見せて「すぐPK」と「自分で育てる」の 2 つへ。 */
+import Base from '../layouts/Base.astro';
+import { COPY, fill, type Lang } from '../lib/copy';
+import { withBase, type AceType, type Sex } from '../lib/site';
+interface Props { lang: Lang; sex: Sex; type: AceType; pk: number }
+const { lang, sex, type, pk } = Astro.props;
+const t = COPY[lang];
+const id = `${sex}-${type}-${pk}`;
+const v = { type: t.types[type].name, pk };
+const home = withBase(lang === 'en' ? 'en/' : '');
+---
+<Base lang={lang} noindex title={fill(t.friend.title, v)} description={t.friend.description} og={`og/${id}.jpg`}>
+  <main class="friend" data-type={type}>
+    <h1 class="dot out">{t.friend.h}</h1>
+    <img class="friend__card" src={withBase(`og/${id}.jpg`)} width="1200" height="630" alt={`${v.type} PK ${pk}/5`} />
+    <p class="out2 friend__p">{t.friend.description}</p>
+    <div class="row">
+      <a class="btn btn--go btn--big" href={`${home}?vs=${id}#pk`}>{t.friend.duel}</a>
+      <a class="btn btn--big" href={`${home}?vs=${id}`}>{t.friend.grow}</a>
+    </div>
+  </main>
+</Base>

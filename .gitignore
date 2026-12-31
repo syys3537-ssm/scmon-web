@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.astro/
+.DS_Store
+.cache/
+scripts/.ogp.rendered.html
+# 計画・判断の記録・投稿文の案・動画（公開リポジトリなので 手元だけに置く）
+docs/

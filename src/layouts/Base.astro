@@ -1,0 +1,61 @@
+---
+import '../styles/global.css';
+import { APP_NAME, APP_NAME_EN, APP_STORE_URL, withBase } from '../lib/site';
+import { COPY, type Lang } from '../lib/copy';
+interface Props { lang: Lang; title?: string; description?: string; og?: string; noindex?: boolean; play?: boolean }
+const { lang, title, description, og, noindex, play } = Astro.props;
+const t = COPY[lang];
+const T = title ?? t.meta.title, D = description ?? t.meta.description;
+const abs = (p: string): string => new URL(withBase(p), Astro.site).href;
+const home = lang === 'ja' ? abs('') : abs('en/');
+const here = noindex ? new URL(Astro.url.pathname, Astro.site).href : home;
+const image = abs(og ?? (lang === 'ja' ? 'ogp.jpg' : 'ogp-en.jpg'));
+const fonts = [['SCM Dot', 'scm-dot', '400'], ['SCM Text', 'scm-text-bold', '400 700'], ['SCM Text', 'scm-text-extrabold', '800']];
+const face = fonts.map(([f, n, w]) => `@font-face{font-family:'${f}';src:url('${withBase(`fonts/${n}.woff2`)}') format('woff2');font-weight:${w};font-display:swap}`).join('');
+const jsonLd = {
+  '@context': 'https://schema.org', '@type': 'MobileApplication', name: APP_NAME, alternateName: APP_NAME_EN,
+  operatingSystem: 'iOS 18.0', applicationCategory: 'GameApplication', description: t.meta.description, inLanguage: 'ja',
+  url: home, installUrl: APP_STORE_URL, image: abs('apple-touch-icon.png'), offers: { '@type': 'Offer', price: '0', priceCurrency: 'JPY' },
+};
+---
+<!doctype html>
+<html lang={lang} class="no-js" data-base={withBase('')}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>{T}</title>
+    <meta name="description" content={D} />
+    {noindex && <meta name="robots" content="noindex" />}
+    <link rel="canonical" href={here} />
+    {!noindex && <><link rel="alternate" hreflang="ja" href={abs('')} /><link rel="alternate" hreflang="en" href={abs('en/')} /><link rel="alternate" hreflang="x-default" href={abs('')} /></>}
+    <meta name="theme-color" content="#14203c" />
+    <link rel="icon" href={withBase('favicon.png')} type="image/png" />
+    <link rel="apple-touch-icon" href={withBase('apple-touch-icon.png')} />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content={lang === 'ja' ? APP_NAME : APP_NAME_EN} />
+    <meta property="og:title" content={T} />
+    <meta property="og:description" content={D} />
+    <meta property="og:url" content={here} />
+    <meta property="og:image" content={image} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content={noindex ? T : t.meta.ogAlt} />
+    <meta property="og:locale" content={lang === 'ja' ? 'ja_JP' : 'en_US'} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preload" href={withBase('fonts/scm-dot.woff2')} as="font" type="font/woff2" crossorigin />
+    <style is:inline set:html={face}></style>
+    {!noindex && <script is:inline type="application/ld+json" set:html={JSON.stringify(jsonLd)} />}
+    <script is:inline>
+      (function () {
+        var d = document.documentElement;
+        d.classList.replace('no-js', 'js');
+        // 動きを減らす設定と 背の低い画面（横向きの携帯）では 固定のステージを使わず、看板を縦に並べる
+        if (matchMedia('(prefers-reduced-motion: no-preference) and (min-height: 480px)').matches) d.classList.add('play');
+      })();
+    </script>
+  </head>
+  <body class={play ? 'in-level' : ''}>
+    {play && <a class="skip" href="#app">{t.skip}</a>}
+    <slot />
+  </body>
+</html>

@@ -1,0 +1,6 @@
+---
+import { APP_STORE_URL } from '../lib/site';
+interface Props { label: string; big?: boolean; class?: string }
+const { label, big, class: cls } = Astro.props;
+---
+<a class:list={['btn', 'btn--go', { 'btn--big': big }, cls]} href={APP_STORE_URL} rel="noopener">{label}</a>

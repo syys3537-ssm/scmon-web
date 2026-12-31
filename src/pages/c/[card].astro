@@ -1,0 +1,7 @@
+---
+import Friend from '../../components/Friend.astro';
+import { SEXES, TYPES } from '../../lib/site';
+export const getStaticPaths = () => SEXES.flatMap((sex) => TYPES.flatMap((type) => [0, 1, 2, 3, 4, 5].map((pk) => ({ params: { card: `${sex}-${type}-${pk}` }, props: { sex, type, pk } }))));
+const { sex, type, pk } = Astro.props;
+---
+<Friend lang="ja" sex={sex} type={type} pk={pk} />

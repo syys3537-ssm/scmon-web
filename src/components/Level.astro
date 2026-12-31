@@ -1,0 +1,102 @@
+---
+/** 冒頭 + ステージ。JS なし・動きを減らす設定では 看板が 縦に並ぶ ふつうの節になる。 */
+import { COPY, fill, type Lang } from '../lib/copy';
+import { withBase } from '../lib/site';
+import Strip from './Strip.astro';
+import Store from './Store.astro';
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const t = COPY[lang];
+const icon = { food: [0, 1, 2, 3], train: [4, 5, 6] };
+---
+<section class="level" id="top" aria-label={t.meta.title}>
+  <div class="level__svh" aria-hidden="true"></div>
+  <div class="level__pin">
+    <canvas aria-hidden="true"></canvas>
+
+    <div class="stop hero" style={`--yard:url(${withBase('media/bg-yard-day.webp')})`}>
+      <div class="hero__top">
+        <img class="hero__logo" src={withBase('media/logo.webp')} width="960" height="492" alt="サカモン SCMON" fetchpriority="high" />
+        <h1 class="dot out">{t.hero.h1.map((s) => <span>{s}</span>)}</h1>
+        <p class="hero__lead"><span>{t.hero.lead}</span><span>{t.hero.who}</span></p>
+        <p class="hero__rival box" hidden data-rival><b data-rival-text></b><a class="btn" href="#pk">{t.hero.challengeGo}</a></p>
+        <ul class="hero__forms static-only" aria-hidden="true">{[3, 4, 5, 6].map((i) => <li><Strip set="form" i={i} /></li>)}</ul>
+      </div>
+      <div class="hero__foot">
+        <p class="hero__tap out2 play-only">{t.hero.tap}</p>
+        <div class="hero__row">
+          <fieldset class="sex needs-js">
+            <legend class="vh">{t.hero.pick}</legend>
+            <label><input type="radio" name="sex" value="boy" checked /><span>{t.hero.boy}</span></label>
+            <label><input type="radio" name="sex" value="girl" /><span>{t.hero.girl}</span></label>
+          </fieldset>
+          <Store label={t.store.main} />
+        </div>
+        <p class="hero__scroll play-only"><span class="dot">▼</span> {t.hero.scroll}</p>
+      </div>
+    </div>
+
+    <div class="stop"><div class="sign">
+      <p class="tag dot">{t.meal.tag}</p>
+      <h2 class="dot">{t.meal.h}</h2>
+      <p class="needs-js" data-meal aria-live="polite">{t.meal.p}</p>
+      <div class="picks picks--4 needs-js">
+        {t.meal.foods.map((f, i) => <button type="button" class="pick" data-food={i}><Strip set="icon" i={icon.food[i]} /><span>{f}</span></button>)}
+      </div>
+      <p class="app">{t.meal.app}</p>
+    </div></div>
+
+    <div class="stop"><div class="sign">
+      <p class="tag dot">{t.train.tag}</p>
+      <h2 class="dot">{t.train.h}</h2>
+      <p class="needs-js">{t.train.p} <b data-train-left aria-live="polite">{fill(t.train.left, { n: 5 })}</b></p>
+      <div class="picks picks--3 needs-js">
+        {t.train.menus.map((f, i) => <button type="button" class="pick" data-train={i}><Strip set="icon" i={icon.train[i]} /><span>{f}</span><i aria-hidden="true"></i></button>)}
+      </div>
+      <p class="app">{t.train.app}</p>
+    </div></div>
+
+    <div class="stop stop--evo" data-evo="1"><div class="evo">
+      <p class="dot evo__lv">{t.evo1.tag}</p>
+      <h2 class="dot out">{t.evo1.h}</h2>
+      <p class="dot evo__name"><span data-type-name>{t.evo1.attacker} / {t.evo1.allround}</span></p>
+      <p class="out2">{t.evo1.p}</p>
+    </div></div>
+
+    <div class="stop"><div class="sign">
+      <p class="tag dot">{t.choice.tag}</p>
+      <h2 class="dot">{t.choice.h}</h2>
+      <div class="opts needs-js">
+        {t.choice.opts.map((o, i) => <button type="button" class="opt" data-choice={i} aria-pressed="false">{o.label}</button>)}
+      </div>
+      <dl class="answer needs-js" aria-live="polite">
+        <div><dt>{t.choice.good}</dt><dd data-good></dd></div>
+        <div><dt>{t.choice.care}</dt><dd data-care></dd></div>
+      </dl>
+      <p class="app">{t.choice.app}</p>
+    </div></div>
+
+    <div class="stop"><div class="sign">
+      <p class="tag dot">{t.team.tag}</p>
+      <h2 class="dot">{t.team.h}</h2>
+      <div class="line"><p>{t.team.p}</p><button type="button" class="btn needs-js" data-call>{t.team.call}</button></div>
+      <p class="app">{t.team.app}</p>
+    </div></div>
+
+    <div class="stop stop--evo" data-evo="2"><div class="evo">
+      <p class="dot evo__lv">{t.evo2.tag}</p>
+      <h2 class="dot out">{t.evo2.h}</h2>
+      <p class="dot evo__name evo__name--big"><span data-type-name>{t.types.speed.short}・{t.types.technique.short}・{t.types.power.short}・{t.types.balance.short}</span></p>
+      <p class="out2" data-reason></p>
+      <p class="out2 evo__more">{t.evo2.p}</p>
+    </div></div>
+
+    <div class="stop"><div class="sign">
+      <p class="tag dot">{t.cup.tag}</p>
+      <h2 class="dot">{t.cup.h}</h2>
+      <p>{t.cup.p}</p>
+      <ol class="road">{t.cup.leagues.map((l) => <li>{l}</li>)}</ol>
+      <a class="btn btn--go needs-js" href="#pk">{t.cup.go}</a>
+    </div></div>
+  </div>
+</section>

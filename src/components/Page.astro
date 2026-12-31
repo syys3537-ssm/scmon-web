@@ -1,0 +1,36 @@
+---
+import Base from '../layouts/Base.astro';
+import Level from './Level.astro';
+import Play from './Play.astro';
+import About from './About.astro';
+import End from './End.astro';
+import Store from './Store.astro';
+import { withBase } from '../lib/site';
+import { COPY, type Lang } from '../lib/copy';
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const t = COPY[lang];
+---
+<Base lang={lang} play>
+  <header class="hud">
+    <div class="hud__in">
+      <p class="hud__lv dot needs-js"><span>{t.hud.lv}</span><b data-lv>1</b><span class="exp"><i data-exp></i></span></p>
+      <div class="hud__meters needs-js" role="group" aria-label={t.hud.aria}>
+        {[t.hud.speed, t.hud.technique, t.hud.power].map((m) => <span class="meter" data-meter><b>{m}</b><i></i></span>)}
+      </div>
+      <button type="button" class="hud__snd needs-js" data-sound aria-pressed="false" aria-label={t.hud.soundOn}><span class="dot" aria-hidden="true">♪</span></button>
+      <a class="hud__lang" href={withBase(t.lang.href)} hreflang={t.lang.code} lang={t.lang.code} aria-label={t.lang.label}>{lang === 'ja' ? 'EN' : '日本語'}</a>
+      <Store label={t.store.short} />
+    </div>
+  </header>
+  <main>
+    <Level lang={lang} />
+    <Play lang={lang} />
+    <About lang={lang} />
+    <End lang={lang} />
+  </main>
+  <a class="jump needs-js" href="#app">{t.hud.skipLevel} ↓</a>
+</Base>
+<script>
+  import '../scripts/main';
+</script>
