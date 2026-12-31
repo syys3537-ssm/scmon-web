@@ -3,7 +3,7 @@
 // 見るもの: 横にはみ出さない（7 幅）/ 404・JS のエラー・外部へのリクエストが 0 / 押せる所は 44px 以上 / 書体が読める /
 //   看板のボタンが上の表示や画面の下に隠れない / 通しで遊べる（練習 → 進化 → PK 5 本 → カード → 共有の URL）/
 //   練習で選んだとおりのタイプに進化する / 挑戦状 / JS なし・動きを減らす設定で 全部読める / canonical・hreflang・OGP（画像が実在）
-//   効果の文字が 看板の裏に入らない /
+//   効果の文字が 看板の裏に入らない / 立ち止まった主人公が 裏返し（背番号が 鏡文字）にならない /
 //   素材にボールの描き込みが残っていない・ボールの比が 1 つ・地面に場面と合わない線が無い・ロゴのふちが切れていない
 // 3 つずつ並べて走らせる（約 1 分）。
 const { chromium } = require(process.env.PW_PATH || 'playwright');
@@ -243,6 +243,30 @@ const note = (m) => { problems.push(m); console.log('NG ' + m); };
     await ctx.close();
   };
 
+  // 立ち止まった主人公が 左右反転のまま（背番号が 裏返る）に ならない。左へけった後・戻ってきた後を 全部の場面で見る
+  const facing = (w, h) => async () => {
+    const tag = `向き ${w}x${h}`, ctx = await browser.newContext({ viewport: { width: w, height: h }, isMobile: w < 700, hasTouch: w < 700 }), page = await ctx.newPage();
+    await page.addInitScript(() => {
+      const log = (window.__face = [0, 0]), real = CanvasRenderingContext2D.prototype.drawImage;
+      CanvasRenderingContext2D.prototype.drawImage = function (img) {
+        if (/\/(boy|girl)-/.test(img.src ?? '') && this.canvas.closest?.('.level__pin')) log[this.getTransform().a < 0 ? 1 : 0]++;
+        return real.apply(this, arguments);
+      };
+    });
+    await page.goto(base, { waitUntil: 'load' });
+    await page.waitForTimeout(900);
+    const count = async (ms) => { await page.evaluate(() => window.__face.fill(0)); await page.waitForTimeout(ms); return page.evaluate(() => [...window.__face]); };
+    let turned = 0;
+    const calm = async (what) => { await page.waitForTimeout(1300); const [ok, back] = await count(300); if (back || !ok) note(`${tag}: ${what} 立ち止まっても 裏返しのまま（${ok + back} コマ中 ${back}）`); };
+    const kick = async (what) => { for (let i = 0; i < 2; i++) { await page.mouse.click(w * 0.04, h * 0.6); turned += (await count(250))[1]; await calm(what); } };
+    await kick('冒頭で 左へけった後');
+    for (const u of [1, 2, 4, 5, 7, 0]) { await at(page, u ? u + (u < 7 ? 0.5 : 0) : 0.8); await page.waitForTimeout(500); await at(page, u); turned += (await count(250))[1]; await calm(`場面 ${u} へ戻った後`); }
+    await kick('冒頭へ戻って 左へけった後');
+    if (!turned) note(`${tag}: 左向きの絵を 1 度も 見ていない（検査が 効いていない）`);
+    if (process.env.SHOW) { console.log(tag, '左向き', turned, 'コマ'); await page.screenshot({ path: `${process.env.SHOW}/face-${w}.png` }); }
+    await ctx.close();
+  };
+
   const jobs = [
     run('ja', 0, 'speed'), run('ja', 1, 'technique'), run('en', 2, 'power'), run('ja', -1, 'balance'), challenge, skip,
     layout('ja', 320, 568), layout('ja', 375, 667), layout('ja', 390, 760), layout('ja', 768, 1024), layout('ja', 1024, 700), layout('ja', 1440, 900), layout('ja', 1920, 1080),
@@ -250,6 +274,7 @@ const note = (m) => { problems.push(m); console.log('NG ' + m); };
     still('ja', false), still('en', false), still('ja', true), still('en', true), still('ja', true, 844, 390),
     head(''), head('en/'), head('c/boy-speed-0/'), head('en/c/girl-balance-5/'), art(),
     words(390, 664), words(393, 852), words(320, 568), words(1440, 900),
+    facing(390, 664), facing(1280, 800),
   ];
   const only = process.env.ONLY ? new Set(process.env.ONLY.split(',').map(Number)) : null;
   const queue = jobs.map((f, i) => [f, i]).filter(([, i]) => !only || only.has(i));

@@ -72,7 +72,7 @@ export function startStage(root: HTMLElement): { goto: (u: number) => void; rest
   const goto = (u: number): void => scrollTo({ top: top() + (span() * u) / LAST, behavior: 'smooth' });
 
   cam = hold(raw());
-  let vel = 0, dir = 1, stride = 0, noteAt = Math.floor(cam * 16);
+  let vel = 0, dir = 1, rest = 0, stride = 0, noteAt = Math.floor(cam * 16);
   let lastY = scrollY, lastT = 0, feintDir = 0, feintY = scrollY;
   addEventListener('scroll', () => {
     const now = performance.now();
@@ -109,9 +109,10 @@ export function startStage(root: HTMLElement): { goto: (u: number) => void; rest
     const half = c.measureText(text).width / 2 + size * 0.2, x = clamp(at, half + 6, W - half - 6), feet = ground + boyH() * 0.1 + size * 0.6;
     const walls = covered(), hits = (y: number, l: number, t: number, r: number, b: number): boolean => l < x + half && r > x - half && t < y + size * 0.6 && b > y - size * 0.6;
     // 頭の上は 冒頭だけ（走り出すと 次の看板が そこへ来る）
-    const open = [feet, feet + size * 1.3, feet + size * 2.6, ...(cam < 0.15 ? [ground - boyH() * high] : [])].filter((y) => y + size * 0.6 < H && y - size * 0.6 > 0 && !walls.some((w) => hits(y, w.l, w.t, w.r, w.b)));
+    const body = [0.2, 0.3, 0.4, 0.5].map((k) => ground - boyH() * k), free = (y: number): boolean => y + size * 0.6 < H && y - size * 0.6 > 0 && !walls.some((w) => hits(y, w.l, w.t, w.r, w.b));
+    const open = [feet, feet + size * 1.3, feet + size * 2.6, ...(cam < 0.15 ? [ground - boyH() * high] : []), ...body].filter(free);
     const old = (y: number): P[] => parts.filter((p) => p.text && hits(y, p.x - p.size * 4, p.y - p.size * 0.6, p.x + p.size * 4, p.y + p.size * 0.6));
-    const under = open.filter((y) => y > ground), y = under.find((v) => !old(v).length) ?? under[0] ?? open[0] ?? ground - boyH() * 0.2;
+    const under = open.filter((y) => y > ground), y = under.find((v) => !old(v).length) ?? under[0] ?? open[0] ?? body[0];
     const gone = old(y); parts = parts.filter((p) => !gone.includes(p)); // 埋まっていたら 前の文字と入れ替える
     add({ text, x, y, vy: -6, life, size, color });
   }
@@ -200,6 +201,11 @@ export function startStage(root: HTMLElement): { goto: (u: number) => void; rest
   const grow = (): number => (S.form === 'kid' ? 1 : S.form === 'attacker' || S.form === 'allround' ? 1.05 : 1.1);
   const ballR = (): number => (boyH() * grow() * BALL) / 2;
 
+  /** 原画は 右向き。左向きは 反転なので 背番号が 裏返る → 左向きは 走る・ける間だけで、立ち止まったら 必ず ここで戻す（SCMON の ART_DIRECTION と同じ決まり） */
+  function faceRight(): void {
+    if (ball.st === 'foot') Object.assign(ball, { st: 'free', x: footX(), y: ground - ballR(), vx: 0, vy: 0, still: 2 }); // 足元のボールは 転がって 右足へ
+    dir = 1;
+  }
   /** ける。足元に（または 近くに）ボールがあれば 飛ばし、無ければ 空振りの絵だけ */
   function strike(tx: number, ty: number, has = true): void {
     play('strike', 0.36, 5.6);
@@ -438,7 +444,8 @@ export function startStage(root: HTMLElement): { goto: (u: number) => void; rest
     if (Math.abs(target - cam) < 0.0004) cam = target;
     vel = ((cam - before) * gap) / Math.max(dt, 0.001);
     if (Math.abs(vel) > 40) { dir = Math.sign(vel); stride += (Math.abs(cam - before) * gap) / (boyH() * 0.2); }
-    else if (cam > 0.5) dir = 1;
+    rest = Math.abs(vel) > 40 || ball.st === 'shot' || (act && clock < act.until) ? 0 : rest + dt;
+    if (dir < 0 && rest > 0.15) faceRight();
     const n = Math.floor(cam * 16);
     if (n !== noteAt) { noteAt = n; scrollNote(n); }
     if (Math.abs(vel) > 900 && Math.random() < 0.3) add({ fx: 'dust', x: boyX() - dir * boyH() * 0.3, y: ground - 6, vx: -dir * 120, life: 0.4, size: boyH() * 0.3 });
