@@ -30,10 +30,16 @@ const t = COPY[lang];
 
 <section class="result needs-js" id="card" data-type="speed">
   <div class="result__in">
-    <div class="tilt"><div class="tilt__card">
-      <canvas width="1000" height="1400" role="img" data-card></canvas>
-      <span class="foil" aria-hidden="true"></span>
-    </div></div>
+    <div class="result__card">
+      <div class="tilt"><div class="tilt__card">
+        <canvas width="1000" height="1400" role="img" data-card></canvas>
+        <canvas class="tilt__frame" width="50" height="70" aria-hidden="true"></canvas>
+        <div class="tilt__window" aria-hidden="true"><span class="foil"></span></div>
+        <span class="glare" aria-hidden="true"></span>
+      </div></div>
+      <button type="button" class="btn tilt__ask" data-tilt-ask hidden>{t.card.tilt}</button>
+      <p class="tiny out2 tilt__hint" data-tilt-hint hidden>{t.card.trace}</p>
+    </div>
     <div class="result__side">
       <h2 class="dot out">{t.card.h}</h2>
       <p class="out2">{t.card.p}</p>

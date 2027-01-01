@@ -7,6 +7,7 @@
 //   主人公が 看板の裏に入らない（場面の間で止めても）・止まる所で 絵が 看板の文に かぶらない /
 //   PK で 押した所へ飛ぶ・冒頭の文とボタンの左が そろう・図鑑の 4 人のエースの背が そろう /
 //   拾う物・季節の飾りが 看板や ボタンに 隠れない /
+//   カードの層が 全部 描かれ・切れず・傾きで 奥と手前が 逆に動く（許可・拒否・許可の いらない端末・マウス）/
 //   「下へスクロール」の案内が いつも見える・何にも重ならない /
 //   素材にボールの描き込みが残っていない・ボールの比が 1 つ・地面に場面と合わない線が無い・ロゴのふちが切れていない
 // 3 つずつ並べて走らせる（約 2 分。ONLY=0,2,4… と ONLY=1,3,5… の 2 組に分けて 同時に走らせると 約 1 分）。
@@ -434,6 +435,64 @@ const note = (m) => { problems.push(m); console.log('NG ' + m); };
     }
   };
 
+  // 立体のカード。ask: grant / deny = iPhone の許可の聞き方 ／ free = 許可の いらない端末 ／ mouse = PC
+  const solid = (lang, w, h, ask, sex, menu) => async () => {
+    const tag = `カード ${lang} ${w}x${h} ${ask} ${sex}${menu}`, { ctx, page } = await open(tag, 'about:blank', touch(w, h));
+    await page.addInitScript((ask) => {
+      DeviceOrientationEvent.requestPermission = ask === 'free' || ask === 'mouse' ? undefined : () => { window.__asked = navigator.userActivation.isActive; return Promise.resolve(ask === 'grant' ? 'granted' : 'denied'); };
+      // 持ち方（beta）から 端末を 右へ th 度・下へ ph 度 向けたときの 角度を 送る
+      window.__turn = async (beta, th, ph, n = 30) => {
+        const d = Math.PI / 180, mul = (A, B) => A.map((r) => B[0].map((_, j) => r.reduce((a, v, k) => a + v * B[k][j], 0)));
+        const X = (t) => [[1, 0, 0], [0, Math.cos(t * d), -Math.sin(t * d)], [0, Math.sin(t * d), Math.cos(t * d)]], Y = (t) => [[Math.cos(t * d), 0, Math.sin(t * d)], [0, 1, 0], [-Math.sin(t * d), 0, Math.cos(t * d)]];
+        const send = (M) => dispatchEvent(new DeviceOrientationEvent('deviceorientation', { alpha: Math.atan2(-M[0][1], M[1][1]) / d, beta: Math.asin(Math.max(-1, Math.min(1, M[2][1]))) / d, gamma: Math.atan2(-M[2][0], M[2][2]) / d }));
+        for (let i = 0; i < n; i++) { send(mul(X(beta), mul(Y(th), X(ph)))); await new Promise(requestAnimationFrame); }
+        const v = (k) => Number(document.querySelector('.tilt').style.getPropertyValue(k)), m = (id) => { const t = new DOMMatrix(getComputedStyle(document.querySelector(`[data-layer="${id}"]`)).transform); return [t.e, t.f]; };
+        return { x: v('--x'), y: v('--y'), number: m('number'), player: m('player'), burst: m('burst'), plate: m('plate') };
+      };
+    }, ask);
+    await page.goto(base + (lang === 'en' ? 'en/' : ''), { waitUntil: 'load' }); await page.evaluate(() => document.fonts.ready.then(() => 1));
+    await page.evaluate(([sex, menu]) => { const i = document.querySelector(`.sex input[value="${sex}"]`); i.click(); for (let k = 0; k < 5; k++) document.querySelector(`[data-train="${menu < 0 ? k % 3 : menu}"]`).click(); document.querySelector('#pk').scrollIntoView({ behavior: 'instant' }); }, [sex, menu]);
+    for (let i = 0; i < 5; i++) { await ready(page); await page.evaluate(() => document.querySelector('[data-aim="1"]').click()); }
+    await page.waitForFunction(() => document.querySelector('[data-card]').hasAttribute('aria-label'), null, { timeout: 15000 });
+    await page.evaluate(() => document.querySelector('.tilt').scrollIntoView({ behavior: 'instant', block: 'center' })); await page.waitForTimeout(1200);
+    const bad = await page.evaluate(() => {
+      const ls = [...document.querySelectorAll('[data-layer]')], out = ls.length === 7 ? [] : [`層が ${ls.length} 枚`];
+      for (const c of ls) {
+        const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, a = (x, y) => d[(y * c.width + x) * 4 + 3]; let any = 0, edge = 0;
+        for (let i = 3; i < d.length; i += 4) any |= d[i];
+        for (let x = 0; x < c.width; x++) edge |= a(x, 0) | a(x, c.height - 1); for (let y = 0; y < c.height; y++) edge |= a(0, y) | a(c.width - 1, y);
+        if (!any) out.push(`${c.dataset.layer} が 空`); if (edge && !['back', 'plate'].includes(c.dataset.layer)) out.push(`${c.dataset.layer} の絵が 端で切れている`);
+      }
+      return out;
+    });
+    const button = '[data-tilt-ask]', hint = () => page.textContent('[data-tilt-hint]'), before = await hint();
+    const check = (name, r, x, y) => { if (Math.abs(r.x - x) > 0.12 || Math.abs(r.y - y) > 0.12) bad.push(`${name}: 傾き ${r.x},${r.y}（${x},${y} のはず）`); if (x && !(r.number[0] * Math.sign(x) < -3 && r.player[0] * Math.sign(x) > 3)) bad.push(`${name}: 奥と手前が 逆に動かない`); if (Math.abs(r.burst[1] - r.plate[1]) > 0.1) bad.push(`${name}: 帯の裏の絵が のぞく`); };
+    if (ask === 'mouse') {
+      if (await page.isVisible(button) || await page.isVisible('[data-tilt-hint]')) bad.push('PC に スマホの案内が出ている');
+    } else if (ask !== 'free') {
+      const b = await page.locator(button).boundingBox(); if (!b || b.height < 44 || b.x < 0 || b.x + b.width > w) bad.push(`ボタン ${JSON.stringify(b)}`); else await page.tap(button);
+      await page.waitForTimeout(150);
+      if (!(await page.evaluate(() => window.__asked))) bad.push('押した その場で 許可を 聞いていない');
+    }
+    if (ask === 'grant' || ask === 'free') {
+      for (const hold of [5, 45, 88]) {
+        await page.evaluate((h) => window.__turn(h + 180, 0, 0, 2).then(() => window.__turn(h, 0, 0, 2)), hold); // 持ち替え
+        check(`持ち方 ${hold}°・右`, await page.evaluate((h) => window.__turn(h, 18, 0), hold), 0.375, 0);
+        check(`持ち方 ${hold}°・左`, await page.evaluate((h) => window.__turn(h, -18, 0), hold), -0.375, 0);
+        check(`持ち方 ${hold}°・上下`, await page.evaluate((h) => window.__turn(h, 0, 12), hold), 0, 0.25);
+      }
+      if (await page.isVisible(button)) bad.push('動いているのに ボタンが 残る'); if ((await hint()) === before) bad.push('案内が 変わらない');
+    } else {
+      const b = await page.locator('.tilt').boundingBox(), go = (x, y) => page.evaluate(([x, y]) => { const t = document.querySelector('.tilt'); t.dispatchEvent(new PointerEvent('pointermove', { clientX: x, clientY: y, pointerType: 'touch', bubbles: true })); return window.__turn(0, 0, 0, 30); }, [x, y]);
+      check('指・マウスで 右', await go(b.x + b.width * 0.9, b.y + b.height / 2), 0.4, 0); check('指・マウスで 左下', await go(b.x + b.width * 0.1, b.y + b.height * 0.8), -0.4, 0.3);
+      if (ask === 'deny' && ((await page.isVisible(button)) || (await hint()) === before)) bad.push('断ったあとの 案内が 変わらない');
+    }
+    if (process.env.SHOW) await page.locator('.result__card').screenshot({ path: `${process.env.SHOW}/solid-${w}-${sex}${menu}.png` });
+    const over = await page.evaluate((w) => document.documentElement.scrollWidth - w, w); if (over > 0) bad.push(`横に ${over}px はみ出す`);
+    if (bad.length) note(`${tag}: ${bad.join(' / ')}`);
+    await ctx.close();
+  };
+
   const jobs = [
     run('ja', 0, 'speed'), run('ja', 1, 'technique'), run('en', 2, 'power'), run('ja', -1, 'balance'), challenge, skip,
     layout('ja', 320, 568), layout('ja', 375, 667), layout('ja', 390, 760), layout('ja', 768, 1024), layout('ja', 1024, 700), layout('ja', 1440, 900), layout('ja', 1920, 1080),
@@ -449,6 +508,8 @@ const note = (m) => { problems.push(m); console.log('NG ' + m); };
     things('ja', 1243, 752), things('ja', 1920, 1080), things('en', 1024, 700), things('ja', 900, 640), things('ja', 390, 664), things('en', 320, 568), things('en', 375, 553), things('ja', 393, 852),
     aim(1243, 752), aim(390, 664), column('ja', 1243, 752), column('ja', 900, 640), column('en', 1024, 700), column('ja', 1920, 1080),
     ...[['ja', 390, 664], ['en', 390, 664], ['ja', 375, 553], ['en', 320, 568], ['ja', 393, 852]].map((a) => depth(...a, '?vs=girl-technique-4')),
+    solid('ja', 390, 664, 'grant', 'boy', 0), solid('en', 320, 568, 'grant', 'girl', 1), solid('ja', 375, 553, 'deny', 'girl', 2), solid('en', 390, 664, 'deny', 'boy', -1),
+    solid('ja', 393, 852, 'free', 'girl', 0), solid('en', 390, 664, 'free', 'boy', 1), solid('ja', 1243, 752, 'mouse', 'boy', 2), solid('en', 1024, 700, 'mouse', 'girl', -1),
   ];
   const only = process.env.ONLY ? new Set(process.env.ONLY.split(',').map(Number)) : null;
   const queue = jobs.map((f, i) => [f, i]).filter(([, i]) => !only || only.has(i));

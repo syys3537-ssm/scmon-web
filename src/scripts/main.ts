@@ -1,6 +1,7 @@
 import { startStage } from './stage';
 import { startPk } from './pk';
 import { cardAssets, drawCard, type CardData } from './card';
+import { card3d } from './card3d';
 import { load, drawClip, drawFx, image, BODY } from './art';
 import { S, clock, emit, episode, finishGrowing, lang, metres, onChange, reset, rival, t, title, trained } from './state';
 import { fill } from '../lib/copy';
@@ -71,6 +72,8 @@ function data(): CardData {
   const type = S.type ?? 'balance';
   return { sex: S.sex, type, pk: S.pk, name: nameOf(), title: title(), ep: episode(), lang, stats: [[t.ui.cardDist, `${metres()}m`], [t.ui.ep.time.replace(/\{n\}/, '').trim(), clock()]] };
 }
+/** 傾けると 立体に動くカード。動きを減らす設定では 1 枚の絵のまま */
+const solid = play ? card3d($('.tilt'), $('[data-tilt-ask]'), $('[data-tilt-hint]'), { ok: t.card.tilting, no: t.card.traceOnly }) : null;
 let drawn = 0;
 async function refresh(): Promise<void> {
   const n = ++drawn;
@@ -79,7 +82,7 @@ async function refresh(): Promise<void> {
   await cardAssets(d.sex, d.type);
   if (n !== drawn) return;
   result.dataset.type = d.type;
-  drawCard(cc, d);
+  drawCard(cc, d); solid?.paint(d);
   cv.setAttribute('aria-label', fill(t.card.aria, { name: d.name, type: t.types[d.type].name, pk: d.pk }));
 }
 nameEl.addEventListener('input', () => void refresh());
@@ -130,15 +133,6 @@ $('[data-again]').addEventListener('click', () => {
   pk.reset(); reset();
   if (stage) stage.restart(); else scrollTo(0, 0);
 });
-
-// 傾けると光る
-const tilt = $('.tilt');
-const lean = (x: number, y: number): void => { tilt.style.setProperty('--x', x.toFixed(3)); tilt.style.setProperty('--y', y.toFixed(3)); };
-if (play) {
-  tilt.addEventListener('pointermove', (e) => { const r = tilt.getBoundingClientRect(); lean((e.clientX - r.left) / r.width - 0.5, (e.clientY - r.top) / r.height - 0.5); });
-  tilt.addEventListener('pointerleave', () => lean(0, 0));
-  addEventListener('scroll', () => { if (matchMedia('(hover: none)').matches) { const r = tilt.getBoundingClientRect(); const k = Math.max(-0.5, Math.min(0.5, (r.top + r.height / 2) / innerHeight - 0.5)); lean(k * 0.8, k); } }, { passive: true });
-}
 
 // ── 進化ずかん・庭
 const zname = $('[data-zukan]');

@@ -23,7 +23,7 @@ export interface Copy {
   evo2: { tag: string; h: string; because: string; p: string };
   cup: { tag: string; h: string; p: string; leagues: string[]; go: string };
   pk: { h: string; p: string; left: string; center: string; right: string; tap: string; click: string; goal: string; saved: string; shot: string; end: string[]; again: string; next: string; vs: string; win: string; draw: string; lose: string; aria: string };
-  card: { h: string; p: string; name: string; post: string; save: string; again: string; saved: string; hold: string; failed: string; stay: string; note: string; aria: string };
+  card: { h: string; p: string; name: string; post: string; save: string; again: string; saved: string; hold: string; failed: string; stay: string; note: string; aria: string; tilt: string; trace: string; tilting: string; traceOnly: string };
   types: Record<AceType, { name: string; short: string; noun: string; line: string }>;
   names: Record<Sex, string>;
   ui: {
@@ -112,6 +112,7 @@ export const COPY: Record<Lang, Copy> = {
       name: '名前（8文字まで）', post: 'X に投稿', save: '画像を保存', again: 'もう一度、育てる', saved: '保存しました', hold: '画像を長押しすると、保存できます。', failed: '画像を作れませんでした。もう一度おしてください。', stay: '画像はこの端末の中だけで作られます。どこにも送られません。',
       note: 'このサイトの育ち方とPKは、サイト用の簡単なものです。アプリの計算とはちがいます。',
       aria: '{name}の選手カード。{type}、PK {pk}/5',
+      tilt: 'スマホの傾きで動かす', trace: 'カードを指でなぞっても、動きます。', tilting: 'スマホを傾けてみてください。', traceOnly: 'カードを指でなぞると、動きます。',
     },
     types: {
       speed: { name: 'スピードタイプ', short: 'スピード', noun: 'スピードスター', line: '気づいたときには、もう前にいる。' },
@@ -212,6 +213,7 @@ export const COPY: Record<Lang, Copy> = {
       name: 'Name (up to 8 characters)', post: 'Post on X', save: 'Save image', again: 'Raise another', saved: 'Saved', hold: 'Press and hold the image to save it.', failed: 'Could not make the image. Please try again.', stay: 'The image is made on this device and is not sent anywhere.',
       note: 'Growth and penalties on this site are a simplified version. The app works differently.',
       aria: 'Player card for {name}. {type}, {pk}/5 penalties',
+      tilt: 'Move it by tilting', trace: 'You can also drag a finger across the card.', tilting: 'Tilt your phone to move the card.', traceOnly: 'Drag a finger across the card to move it.',
     },
     types: {
       speed: { name: 'Speed Type', short: 'Speed', noun: 'Speedster', line: 'Gone before you noticed.' },
