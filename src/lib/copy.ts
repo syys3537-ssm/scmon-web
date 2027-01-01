@@ -1,7 +1,7 @@
 /**
  * 文言。日本語が正・英語は自然な英語で必ず足す（型が Copy なので 片方だけだと build が落ちる）。
  * 決まり: 正しい / まちがい と言わない・負けや放置を責めない・上達を約束しない・「子ども向け」と書かない。
- * 数（14 の姿・5 つの大会・25 チーム・8 人の仲間）は アプリの公開中の版（1.5.0）の事実。
+ * 数（14 の姿・6 つの大会・30 チーム・8 人の仲間・レジェンドリーグの 10 段と ごほうび 5 つ）は アプリの公開中の版（1.6.0）の事実。
  */
 import type { AceType, Sex } from './site';
 
@@ -39,6 +39,7 @@ export interface Copy {
     garden: { h: string; p: string; opts: string[]; aria: string };
     match: { h: string; p: string; alt: string };
     cup: { h: string; p: string; alt: string };
+    legend: { h: string; p: string; win: string; again: string; start: string; up: string; gift: string; top: string; gifts: [string, string, string, string, string]; aria: string };
     note: { h: string; p: string; alt: string };
     pack: { h: string; p: string; names: string[] };
   };
@@ -137,8 +138,13 @@ export const COPY: Record<Lang, Copy> = {
         tap: 'タップで見える', click: 'クリックで見える',
       },
       garden: { h: '庭には、天気と季節がある。', p: '朝、昼、夕方、夜。雨のち、にじ。お正月には門松も。', opts: ['朝', '夕方', '夜', '雨', '雪', 'にじ'], aria: '庭の天気を変える' },
-      match: { h: '16人が、走る試合。', p: '見ながら「ドリブル」「裏へ走る」と声をかける。見るだけでもいい。', alt: 'アプリの試合の画面。ゴールが決まった場面で、ピッチを両チームの選手が走っている' },
-      cup: { h: '5つの大会、25のライバル。', p: '地区リーグから、世界大会まで。無料のまま、最後の大会まで遊べます。', alt: 'アプリの大会の画面。トーナメント表とグループの順位' },
+      match: { h: '16人が、走る試合。', p: '奪って、つないで、ゴール前へ。「ドリブル」「裏へ走る」と声をかけても、見るだけでもいい。', alt: 'アプリの試合の画面。ゴールが決まった場面で、ピッチを両チームの選手が走っている' },
+      cup: { h: '6つの大会、30のライバル。', p: '地区リーグから世界大会、その先のレジェンドリーグまで。無料のまま、最後の大会まで遊べます。', alt: 'アプリの大会の画面。トーナメント表とグループの順位' },
+      legend: {
+        h: '世界一の、その先へ。', p: '世界大会で優勝すると、「レジェンドリーグ」が開きます。優勝するたびに1段ずつ、全部で10段。負けても、段は下がりません。',
+        win: '優勝して、1段のぼる', again: 'もう一度、1段目から', start: 'ごほうびは、段の上に。', up: '{n}段で優勝！', gift: '{n}段で優勝！ {name}', top: '10段まで優勝！ {name}',
+        gifts: ['オレンジのユニフォーム', '羽のボールのエンブレム', 'ピンクのユニフォーム', 'ライオンのエンブレム', '王者のエンブレム'], aria: 'レジェンドリーグの10段と、ごほうび',
+      },
       note: { h: 'コツは、ノートにたまる。', p: '公開されている指導の資料を参考にした、サッカーのコツ。読んでも、読まなくても。', alt: 'アプリのサッカーノートの画面。コツの一覧' },
       pack: { h: '仲間を、むかえる。', p: '買い切りの追加パックが3つ。育てて、チームに入れられます。なくても最後まで遊べます。', names: ['アユム', 'ミオ', 'ケンタ', 'リク', 'コウ', 'ハナ', 'ヒロ', 'アン'] },
     },
@@ -238,8 +244,13 @@ export const COPY: Record<Lang, Copy> = {
         tap: 'Tap to reveal', click: 'Click to reveal',
       },
       garden: { h: 'The garden has weather and seasons.', p: 'Morning, day, evening, night. Rain, then a rainbow. New Year pines in January.', opts: ['Morning', 'Evening', 'Night', 'Rain', 'Snow', 'Rainbow'], aria: 'Change the garden weather' },
-      match: { h: 'Sixteen players on the move.', p: 'Call out “Dribble” or “Run in behind” as you watch. Or just watch.', alt: 'A match in the app: a goal has just been scored and both teams are running on the pitch' },
-      cup: { h: 'Five competitions, 25 rivals.', p: 'From the district league to the world tournament. Free all the way to the last one.', alt: 'The competition screen in the app, with a bracket and group table' },
+      match: { h: 'Sixteen players on the move.', p: 'Win the ball, pass it on, break forward. Call out “Dribble” or “Run in behind”, or just watch.', alt: 'A match in the app: a goal has just been scored and both teams are running on the pitch' },
+      cup: { h: 'Six competitions, 30 rivals.', p: 'From the district league to the world tournament, and the Legend League beyond. Free all the way to the last one.', alt: 'The competition screen in the app, with a bracket and group table' },
+      legend: {
+        h: 'Beyond world champion.', p: 'Win the world tournament and the Legend League opens. Each title takes you up one rank, ten in all. A loss never takes a rank away.',
+        win: 'Win and climb a rank', again: 'Start again from rank 1', start: 'Rewards wait on the steps.', up: 'Rank {n} won!', gift: 'Rank {n} won! {name}', top: 'All ten ranks won! {name}',
+        gifts: ['Orange kit', 'Winged ball crest', 'Pink kit', 'Lion crest', 'Champion crest'], aria: 'The ten ranks of the Legend League and their rewards',
+      },
       note: { h: 'Tips collect in a notebook.', p: 'Soccer tips based on publicly available coaching material. Read them, or don’t.', alt: 'The soccer notebook in the app, with a list of tips' },
       pack: { h: 'Welcome new friends.', p: 'Three one-time add-on packs. Raise them and put them on your team. You can finish the game without them.', names: ['Ayumu', 'Mio', 'Kenta', 'Riku', 'Kou', 'Hana', 'Hiro', 'An'] },
     },

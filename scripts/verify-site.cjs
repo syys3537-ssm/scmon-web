@@ -7,6 +7,7 @@
 //   主人公が 看板の裏に入らない（場面の間で止めても）・止まる所で 絵が 看板の文に かぶらない /
 //   PK で 押した所へ飛ぶ・冒頭の文とボタンの左が そろう・図鑑の 4 人のエースの背が そろう /
 //   拾う物・季節の飾りが 看板や ボタンに 隠れない /
+//   大会の数と 並ぶ紋章の数が 合う・レジェンドリーグの 10 段を のぼりきれる /
 //   カードの層が 全部 描かれ・切れず・傾きで 奥と手前が 逆に動く（許可・拒否・許可の いらない端末・マウス）/
 //   「下へスクロール」の案内が いつも見える・何にも重ならない /
 //   素材にボールの描き込みが残っていない・ボールの比が 1 つ・地面に場面と合わない線が無い・ロゴのふちが切れていない
@@ -493,6 +494,30 @@ const note = (m) => { problems.push(m); console.log('NG ' + m); };
     await ctx.close();
   };
 
+  // 大会の数と 並ぶ紋章・レジェンドリーグの 10 段。紋章の数と 見出しの数が 食い違わない・のぼりきると はじめから
+  const legend = (lang, w, h) => async () => {
+    const tag = `レジェンド ${lang} ${w}x${h}`, { ctx, page } = await open(tag, base + (lang === 'en' ? 'en/' : ''), touch(w, h)), bad = [];
+    const n = await page.evaluate(() => ({ h: document.querySelector('.tile--cup h3').textContent, crests: document.querySelectorAll('.crests div:first-child .strip').length }));
+    if (!n.h.includes(String(n.crests))) bad.push(`見出し「${n.h}」と 紋章 ${n.crests} 個`);
+    await page.evaluate(() => document.querySelector('.tile--legend').scrollIntoView({ behavior: 'instant', block: 'center' })); await page.waitForTimeout(300);
+    for (let i = 1; i <= 11; i++) {
+      await page.click('[data-climb]');
+      const r = await page.evaluate(() => {
+        const box = document.querySelector('.tile--legend').getBoundingClientRect(), gifts = [...document.querySelectorAll('.gift')].map((g) => g.getBoundingClientRect()), text = [...document.querySelectorAll('.tile--legend :is(h3,p,button)')].map((g) => g.getBoundingClientRect());
+        const hit = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0;
+        return { on: document.querySelectorAll('.stairs li.on').length, line: document.querySelector('[data-legend]').textContent, name: document.querySelector('.stairs .now').dataset.gift || '', button: document.querySelector('[data-climb]').textContent,
+          out: gifts.some((g) => g.left < box.left || g.right > box.right || g.top < box.top), over: gifts.some((g, i) => text.some((t) => hit(g, t)) || gifts.some((q, j) => j > i && hit(g, q))) };
+      });
+      const want = i === 11 ? 1 : i;
+      if (r.on !== want || !r.line.includes(String(want === 10 && lang === 'en' ? 'ten' : want)) || !r.line.includes(r.name) || /\{|undefined/.test(r.line) || !!r.name !== [1, 3, 5, 7, 10].includes(want)) bad.push(`${i} 回目: ${JSON.stringify(r)}`);
+      if (r.out || r.over) bad.push(`${i} 回目: ごほうびが ${r.out ? '枠から 出る' : '重なる'}`);
+      if (process.env.SHOW && (i === 5 || i === 10)) { await page.waitForTimeout(400); await page.locator('.tile--legend').screenshot({ path: `${process.env.SHOW}/legend-${lang}-${w}-${i}.png` }); }
+    }
+    if (process.env.SHOW) await page.locator('.tile--cup').screenshot({ path: `${process.env.SHOW}/cup-${lang}-${w}.png` });
+    if (bad.length) note(`${tag}: ${bad.join(' / ')}`);
+    await ctx.close();
+  };
+
   const jobs = [
     run('ja', 0, 'speed'), run('ja', 1, 'technique'), run('en', 2, 'power'), run('ja', -1, 'balance'), challenge, skip,
     layout('ja', 320, 568), layout('ja', 375, 667), layout('ja', 390, 760), layout('ja', 768, 1024), layout('ja', 1024, 700), layout('ja', 1440, 900), layout('ja', 1920, 1080),
@@ -510,6 +535,7 @@ const note = (m) => { problems.push(m); console.log('NG ' + m); };
     ...[['ja', 390, 664], ['en', 390, 664], ['ja', 375, 553], ['en', 320, 568], ['ja', 393, 852]].map((a) => depth(...a, '?vs=girl-technique-4')),
     solid('ja', 390, 664, 'grant', 'boy', 0), solid('en', 320, 568, 'grant', 'girl', 1), solid('ja', 375, 553, 'deny', 'girl', 2), solid('en', 390, 664, 'deny', 'boy', -1),
     solid('ja', 393, 852, 'free', 'girl', 0), solid('en', 390, 664, 'free', 'boy', 1), solid('ja', 1243, 752, 'mouse', 'boy', 2), solid('en', 1024, 700, 'mouse', 'girl', -1),
+    legend('ja', 390, 664), legend('en', 320, 568), legend('ja', 1243, 752), legend('en', 900, 640),
   ];
   const only = process.env.ONLY ? new Set(process.env.ONLY.split(',').map(Number)) : null;
   const queue = jobs.map((f, i) => [f, i]).filter(([, i]) => !only || only.has(i));

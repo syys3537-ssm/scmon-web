@@ -2,13 +2,17 @@
 /** アプリのほんとうの中身。並ぶ枠は 触れるか 本物の画面のどちらか（飾りだけの枠を作らない） */
 import { COPY, type Lang } from '../lib/copy';
 import { withBase } from '../lib/site';
+import strips from '../lib/strips.json';
 import Strip from './Strip.astro';
 interface Props { lang: Lang }
 const { lang } = Astro.props;
 const t = COPY[lang];
 const a = t.app;
 const yard = ['yard-morning', 'yard-evening', 'yard-night', 'yard-rain', 'yard-snow', 'yard-rainbow'];
-const crests = Array.from({ length: 25 }, (_, i) => i);
+const crests = Array.from({ length: strips.crest[1] }, (_, i) => i);
+/** レジェンドリーグの ごほうび: 段 → 絵（色 = アプリの選ぶ画面の丸と同じ色 / 数 = rewards.webp の番号）。名前は copy.ts に 同じ順 */
+const rewards: Record<number, string | number> = { 1: '#f27314', 3: 0, 5: '#f273a6', 7: 1, 10: 2 };
+const stages = Array.from({ length: 10 }, (_, i) => i + 1), names = Object.keys(rewards).map(Number);
 ---
 <section class="about" id="app">
   <header class="about__head">
@@ -48,6 +52,22 @@ const crests = Array.from({ length: 25 }, (_, i) => i);
       <div><h3 class="dot">{a.cup.h}</h3><p>{a.cup.p}</p></div>
       <img class="phone" src={withBase('media/shot-bracket.webp')} width="660" height="1434" alt={a.cup.alt} loading="lazy" decoding="async" />
       <div class="crests" aria-hidden="true">{[0, 1].map(() => <div>{crests.map((i) => <Strip set="crest" i={i} />)}</div>)}</div>
+    </article>
+
+    <article class="tile tile--legend">
+      <div>
+        <h3 class="dot">{a.legend.h}</h3>
+        <p>{a.legend.p}</p>
+        <div class="legend__go needs-js"><button type="button" class="btn btn--go" data-climb>{a.legend.win}</button></div>
+        <p class="legend__line dot needs-js" data-legend aria-live="polite">{a.legend.start}</p>
+      </div>
+      <ol class="stairs" aria-label={a.legend.aria}>{stages.map((n) => (
+        <li style={`--i:${n}`} data-gift={names.includes(n) ? a.legend.gifts[names.indexOf(n)] : undefined}>
+          {typeof rewards[n] === 'number' && <Strip set="reward" i={rewards[n] as number} class="gift" label={a.legend.gifts[names.indexOf(n)]} />}
+          {typeof rewards[n] === 'string' && <span class="gift gift--kit" role="img" aria-label={a.legend.gifts[names.indexOf(n)]} style={`--kit:${rewards[n]}`}></span>}
+          <b class="dot">{n}</b>
+        </li>
+      ))}</ol>
     </article>
 
     <article class="tile tile--note">

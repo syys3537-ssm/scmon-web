@@ -151,6 +151,18 @@ $$('[data-sky-to]').forEach((b) => b.addEventListener('click', () => {
   se('get');
 }));
 
+// ── レジェンドリーグ: 押すたびに 1 段のぼり、段の上の ごほうびが 見える
+const climb = $('[data-climb]'), line = $('[data-legend]'), steps = $$('.stairs li');
+let rank = 0;
+climb.addEventListener('click', () => {
+  rank = rank === steps.length ? 1 : rank + 1;
+  steps.forEach((s, i) => { s.classList.toggle('on', i < rank); s.classList.toggle('now', i === rank - 1); });
+  const name = steps[rank - 1].dataset.gift, L = t.app.legend;
+  line.textContent = fill(rank === steps.length ? L.top : name ? L.gift : L.up, { n: rank, name: name ?? '' });
+  climb.textContent = rank === steps.length ? L.again : L.win;
+  se(name ? 'get' : 'ok');
+});
+
 // ── 「ないもの」: 見えたら ボールが当たって倒れる
 const hit = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('hit'); hit.unobserve(e.target); setTimeout(() => se('hit'), 350); } }), { rootMargin: '0px 0px -28% 0px' });
 $$('.none li').forEach((li) => hit.observe(li));

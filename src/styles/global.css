@@ -226,7 +226,7 @@ html:not(.play) .stop:not(.hero) { padding: 28px 16px; display: grid; justify-it
 .grid { display: grid; gap: 24px; max-width: 1160px; margin: auto; }
 .tile { position: relative; overflow: clip; padding: 28px 22px; background: var(--bg); color: var(--fg, var(--ink)); box-shadow: 0 -4px 0 var(--ink), 0 4px 0 var(--ink), -4px 0 0 var(--ink), 4px 0 0 var(--ink); margin: 4px; }
 .tile h3 { font-size: clamp(1.5rem, 5.6vw, 2rem); margin-bottom: 8px; }
-.tile--zukan { --bg: #26325f; --fg: #fff; } .tile--match { --bg: #58c234; } .tile--cup { --bg: #ffc91f; } .tile--note { --bg: #ff9a4d; } .tile--pack { --bg: #6cc6ff; }
+.tile--zukan { --bg: #26325f; --fg: #fff; } .tile--match { --bg: #58c234; } .tile--cup { --bg: #ffc91f; } .tile--legend { --bg: #1b2450; --fg: #fff; } .tile--note { --bg: #ff9a4d; } .tile--pack { --bg: #6cc6ff; }
 .zukan { margin-top: 18px; display: grid; gap: 10px; } .zukan ul { display: grid; grid-template-columns: repeat(7, 1fr); align-items: end; }
 .mon { width: 100%; min-height: 60px; padding: 0; border: 0; background: none; cursor: pointer; display: grid; place-items: end center; } .mon .strip { width: 100%; height: auto; }
 .js .mon:not(.on) .strip { filter: brightness(0) invert(.36) sepia(1) hue-rotate(185deg) saturate(1.6); }
@@ -245,10 +245,18 @@ html:not(.play) .stop:not(.hero) { padding: 28px 16px; display: grid; justify-it
 @keyframes slide { to { transform: translateX(-50%); } }
 .mates { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px 6px; margin-top: 18px; } .mates li { display: grid; justify-items: center; font-size: .875rem; } .mates .strip { width: 100%; height: auto; max-width: 110px; }
 .mates b { background: var(--ink); color: #fff; padding: 0 10px; margin-top: 2px; line-height: 1.7; }
+/* レジェンドリーグの 10 段。JS が無いときは はじめから 全部 見えている */
+.legend__go { margin-top: 18px; } .legend__line { margin-top: 16px; min-height: 2.9em; line-height: 1.45; color: var(--yellow); font-size: 1.125rem; }
+.stairs { --up: 12px; --gift: 46px; display: grid; grid-template-columns: repeat(10, 1fr); align-items: end; padding-top: 54px; margin: 0 0 -28px; }
+.stairs li { position: relative; height: calc(26px + var(--i) * var(--up)); display: grid; place-items: end center; padding-bottom: 6px; background: var(--yellow); color: var(--ink); box-shadow: inset 0 6px 0 #fff3c4, inset -3px 0 0 #e0a300; }
+.js .stairs li:not(.on) { background: #3a4780; color: #b9c4ee; box-shadow: inset 0 6px 0 #5665a6, inset -3px 0 0 #2c3768; } .stairs b { font-weight: 400; font-size: .875rem; line-height: 1; }
+.gift { position: absolute; left: 50%; bottom: calc(100% + 6px); width: var(--gift); height: auto; aspect-ratio: 1; margin-left: calc(var(--gift) / -2); }
+.gift--kit::before, .gift--kit::after { content: ''; position: absolute; inset: 0; background: #fff; clip-path: polygon(31.25% 6.25%, 37.5% 6.25%, 37.5% 18.75%, 62.5% 18.75%, 62.5% 6.25%, 81.25% 6.25%, 81.25% 12.5%, 93.75% 12.5%, 93.75% 25%, 100% 25%, 100% 43.75%, 87.5% 43.75%, 87.5% 50%, 75% 50%, 75% 93.75%, 25% 93.75%, 25% 50%, 12.5% 50%, 12.5% 43.75%, 0% 43.75%, 0% 25%, 6.25% 25%, 6.25% 12.5%, 18.75% 12.5%, 18.75% 6.25%); } .gift--kit::after { inset: 9% 10%; background: linear-gradient(rgba(20, 32, 60, 0) 78%, rgba(20, 32, 60, .22) 78%) var(--kit); }
+.js .stairs li:not(.on) .gift { filter: brightness(0) invert(.36) sepia(1) hue-rotate(185deg) saturate(1.6); } .stairs .now .gift { animation: show .36s steps(6); } .stairs .now { animation: step .3s steps(5); } @keyframes step { 0% { filter: brightness(1.8); } 40% { transform: translateY(-6px); } }
 @media (max-width: 359px) { .tile { padding-inline: 14px; } .zukan { margin-inline: -14px; } }
 @media (min-width: 900px) {
   .grid { grid-template-columns: repeat(12, 1fr); } .tile { padding: 36px; }
-  .tile--zukan { grid-column: span 7; } .tile--garden { grid-column: span 5; } .tile--match { grid-column: span 5; } .tile--cup { grid-column: span 7; } .tile--note { grid-column: span 5; } .tile--pack { grid-column: span 7; }
+  .tile--zukan { grid-column: span 7; } .tile--garden { grid-column: span 5; } .tile--match { grid-column: span 5; } .tile--cup { grid-column: span 7; } .tile--legend { grid-column: span 12; display: grid; grid-template-columns: 4fr 7fr; gap: 48px; align-items: end; } .stairs { --up: 22px; --gift: 76px; padding-top: 88px; margin: 0 0 -36px; } .stairs b { font-size: 1.25rem; } .legend__line { font-size: 1.25rem; } .tile--note { grid-column: span 5; } .tile--pack { grid-column: span 7; }
   .tile--cup, .tile--match, .tile--note { height: 560px; } .tile--cup { display: grid; grid-template-columns: 1fr 260px; gap: 24px; } .tile--cup .phone { width: 260px; margin: 0; }
   .crests .strip { height: 60px; } .phone { margin-top: 28px; }
 }

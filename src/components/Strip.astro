@@ -2,9 +2,9 @@
 /** 1 枚に並べた絵から 1 つを出す（prepare-assets.py の strip）。飾りなら label を渡さない。 */
 import strips from '../lib/strips.json';
 import { withBase } from '../lib/site';
-interface Props { set: 'form' | 'pack' | 'crest' | 'icon'; i: number; label?: string; class?: string }
+interface Props { set: 'form' | 'pack' | 'crest' | 'reward' | 'icon'; i: number; label?: string; class?: string }
 const { set, i, label, class: cls } = Astro.props;
-const file = { form: 'forms', pack: 'packs', crest: 'crests', icon: 'icons' }[set];
+const file = { form: 'forms', pack: 'packs', crest: 'crests', reward: 'rewards', icon: 'icons' }[set];
 const s = strips[set] as number[];
 const n = s[s.length - 1];
 const ratio = s.length === 3 ? s[0] / s[1] : 1;

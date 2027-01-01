@@ -215,11 +215,15 @@ def strip(name, ims, cell):
         if im.width > cell[0] or im.height > cell[1]: sys.exit(f"{name}: 枠より大きい {im.size}")
         s.paste(im, (i * cell[0] + (cell[0] - im.width) // 2, cell[1] - im.height))
     save(s, name)
-crest_ids = [101, 102, 103, 104, 105, 201, 202, 203, 301, 302, 303, 304, 401, 402, 403, 404, 405, 406, 501, 502, 503, 504, 505, 506, 507]
+crest_ids = [101, 102, 103, 104, 105, 201, 202, 203, 301, 302, 303, 304, 401, 402, 403, 404, 405, 406, 501, 502, 503, 504, 505, 506, 507, 714, 716, 720, 718, 713]  # 大会で対戦する相手（公開中の版の CompetitionCatalog の順）
 crests = [prop(f"crest_{i}", "Crests") for i in crest_ids]
 crests = [c.resize((112, round(c.height * 112 / c.width)), Image.LANCZOS) if c.width > 112 else c for c in crests]
 cw = max(max(c.size) for c in crests)
 strip("crests.webp", crests, (cw, cw))
+rewards = [prop(f"crest_own_{k}", "Crests") for k in ("wings", "lion", "champion")]  # レジェンドリーグの ごほうび（LegendReward。3・7・10 段）
+rewards = [c.resize((112, round(c.height * 112 / c.width)), Image.LANCZOS) for c in rewards]
+rw = max(max(c.size) for c in rewards)
+strip("rewards.webp", rewards, (rw, rw))
 def stand(kind, clip, grow=1.0):
     """立ち姿 1 枚。原画の背は 形態ごとに違う（エースのスピードは 224px・パワーは 264px）ので、manifest の scale を必ず掛ける"""
     c = MAN[kind][clip]; im = frame(kind, c["frames"][0]); k = c.get("scale", 1) * grow
@@ -251,6 +255,6 @@ icon.resize((180, 180), Image.LANCZOS).save(ROOT / "public/apple-touch-icon.png"
 icon.resize((64, 64), Image.LANCZOS).save(ROOT / "public/favicon.png")
 
 (LIB / "atlas.json").write_text(json.dumps(atlas, separators=(",", ":")))
-(LIB / "strips.json").write_text(json.dumps({"crest": [cw, len(crests)], "form": [fw, fh, len(forms)], "pack": [max(p.width for p in packs), max(p.height for p in packs), len(packs)], "icon": [iw, len(icons)], "icons": icons}))
+(LIB / "strips.json").write_text(json.dumps({"crest": [cw, len(crests)], "reward": [rw, len(rewards)], "form": [fw, fh, len(forms)], "pack": [max(p.width for p in packs), max(p.height for p in packs), len(packs)], "icon": [iw, len(icons)], "icons": icons}))
 print("atlas.json", (LIB / "atlas.json").stat().st_size)
 [j.result() for j in jobs]

@@ -10,4 +10,4 @@
 - 依存・外部へのリクエスト・Cookie・解析・保存を足さない。アプリの音源を置かない
 - 絵の上の小さい字は 濃紺の札（`.out2`）、大きい字は ふちどり（`.out`）。ぼかし・ガラス調は使わない
 - 直したら `npm run build` と `npm run verify`（合否は「OK: 問題なし」の行）。`BROWSER_PATH` に Arc を渡さない
-- アプリの新しい版が公開されたら見直す所: `copy.ts` の数（姿 14・大会 5・相手 25・仲間 8・パック 3）、`public/media/shot-*.webp`、`store.note` の iOS の版
+- アプリの新しい版が公開されたら見直す所: `copy.ts` の数（姿 14・大会 6・相手 30・仲間 8・パック 3・レジェンドリーグの段 10 と ごほうび 5。いまは 1.6.0）、`prepare-assets.py` の `crest_ids`、`public/media/shot-*.webp`、`store.note` の iOS の版
