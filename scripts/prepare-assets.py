@@ -220,8 +220,17 @@ crests = [prop(f"crest_{i}", "Crests") for i in crest_ids]
 crests = [c.resize((112, round(c.height * 112 / c.width)), Image.LANCZOS) if c.width > 112 else c for c in crests]
 cw = max(max(c.size) for c in crests)
 strip("crests.webp", crests, (cw, cw))
-rewards = [prop(f"crest_own_{k}", "Crests") for k in ("wings", "lion", "champion")]  # レジェンドリーグの ごほうび（LegendReward。3・7・10 段）
-rewards = [c.resize((112, round(c.height * 112 / c.width)), Image.LANCZOS) for c in rewards]
+def jersey(col, row):
+    """ごほうびの ユニフォームの絵（SCMON の generate_kits.sh。2×2・地は緑）。緑を抜き、ふちに残った まざり色は 輪郭の色にする。
+    アプリの シャツの印は Apple の SF Symbols で、サイトでは使えない（Xcode and Apple SDKs Agreement 2.10）"""
+    im = Image.open(SRC / "assets_src/generated/kits/sheet_1.png").convert("RGBA"); w, h = im.width // 2, im.height // 2
+    im = im.crop((col * w, row * h, (col + 1) * w, (row + 1) * h))
+    im.putdata([(0, 0, 0, 0) if g > 170 and g > r + 60 and g > b + 60 else (72, 0, 40, 255) if g > r + 12 and g > b + 12 else (r, g, b, 255) for r, g, b, _ in im.getdata()])
+    return im.crop(im.getbbox())
+crest = lambda k: prop(f"crest_own_{k}", "Crests")
+# レジェンドリーグの ごほうび（LegendReward。1・3・5・7・10 段の順 = About.astro・copy.ts と同じ）
+rewards = [(jersey(0, 0), 132), (crest("wings"), 112), (jersey(0, 1), 132), (crest("lion"), 112), (crest("champion"), 112)]
+rewards = [c.resize((w, round(c.height * w / c.width)), Image.LANCZOS) for c, w in rewards]
 rw = max(max(c.size) for c in rewards)
 strip("rewards.webp", rewards, (rw, rw))
 def stand(kind, clip, grow=1.0):

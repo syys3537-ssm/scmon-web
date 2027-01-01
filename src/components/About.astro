@@ -10,9 +10,8 @@ const t = COPY[lang];
 const a = t.app;
 const yard = ['yard-morning', 'yard-evening', 'yard-night', 'yard-rain', 'yard-snow', 'yard-rainbow'];
 const crests = Array.from({ length: strips.crest[1] }, (_, i) => i);
-/** レジェンドリーグの ごほうび: 段 → 絵（色 = アプリの選ぶ画面の丸と同じ色 / 数 = rewards.webp の番号）。名前は copy.ts に 同じ順 */
-const rewards: Record<number, string | number> = { 1: '#f27314', 3: 0, 5: '#f273a6', 7: 1, 10: 2 };
-const stages = Array.from({ length: 10 }, (_, i) => i + 1), names = Object.keys(rewards).map(Number);
+/** レジェンドリーグの 10 段。ごほうびが ある段だけ 番号を持つ（rewards.webp と copy.ts の gifts は この順） */
+const stages = Array.from({ length: 10 }, (_, i) => ({ n: i + 1, gift: [1, 3, 5, 7, 10].indexOf(i + 1) }));
 ---
 <section class="about" id="app">
   <header class="about__head">
@@ -61,10 +60,9 @@ const stages = Array.from({ length: 10 }, (_, i) => i + 1), names = Object.keys(
         <div class="legend__go needs-js"><button type="button" class="btn btn--go" data-climb>{a.legend.win}</button></div>
         <p class="legend__line dot needs-js" data-legend aria-live="polite">{a.legend.start}</p>
       </div>
-      <ol class="stairs" aria-label={a.legend.aria}>{stages.map((n) => (
-        <li style={`--i:${n}`} data-gift={names.includes(n) ? a.legend.gifts[names.indexOf(n)] : undefined}>
-          {typeof rewards[n] === 'number' && <Strip set="reward" i={rewards[n] as number} class="gift" label={a.legend.gifts[names.indexOf(n)]} />}
-          {typeof rewards[n] === 'string' && <span class="gift gift--kit" role="img" aria-label={a.legend.gifts[names.indexOf(n)]} style={`--kit:${rewards[n]}`}></span>}
+      <ol class="stairs" aria-label={a.legend.aria}>{stages.map(({ n, gift }) => (
+        <li style={`--i:${n}`} data-gift={a.legend.gifts[gift]}>
+          {gift >= 0 && <Strip set="reward" i={gift} class="gift" label={a.legend.gifts[gift]} />}
           <b class="dot">{n}</b>
         </li>
       ))}</ol>
